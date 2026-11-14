@@ -36,7 +36,7 @@ const filters=reactive({...emptyFilters,...savedFilters,...(initialStatus?{statu
 const statusTabs=[{value:'',label:'Alle'},{value:'lead',label:'Leads'},{value:'booked',label:'Geboekt'},{value:'declined',label:'Afgewezen'},{value:'cancelled',label:'Geannuleerd'}]
 const showAdvancedFilters=ref(false)
 const dateMode=ref(filters.timing||(filters.startDate||filters.endDate?'custom':''))
-const sort=ref<'date_desc'|'date_asc'>(saved.value?.sort==='date_asc'?'date_asc':'date_desc')
+const sort=ref<'date_desc'|'date_asc'>(saved.value?.sort==='date_desc'?'date_desc':'date_asc')
 watch([filters,sort],()=>{saved.value={filters:{...filters},sort:sort.value}},{deep:true})
 const showCreate=ref(route.query.new==='1')
 const saving=ref(false)
@@ -94,10 +94,9 @@ const dateFilterLabel=computed(()=>{
 
 function clientName(client:ClientOption){return client.companyName||[client.firstName,client.lastName].filter(Boolean).join(' ')||'Naamloze klant'}
 function venueName(venue:VenueOption){return venue.city?`${venue.name} — ${venue.city}`:venue.name}
-function assignedName(gig:GigRow){return data.value?.options.djs.find(d=>d.id===gig.assignedUserId)?.name||'Niet toegewezen'}
 function rowClient(gig:GigRow){return gig.clientCompanyName||[gig.clientFirstName,gig.clientLastName].filter(Boolean).join(' ')||'Geen klant'}
 function followUpState(gig:GigRow){return gig.status==='lead'?leadFollowUp(gig)?.state:undefined}
-function formatDate(value:string|null){return value?new Intl.DateTimeFormat('nl-NL',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value)):'Datum niet ingesteld'}
+function formatTime(value:string|null){return value?new Intl.DateTimeFormat('nl-NL',{hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'—'}
 function money(value:string|null,currency:string){return value?new Intl.NumberFormat('nl-NL',{style:'currency',currency}).format(Number(value)):'—'}
 function iso(value:string){return value?new Date(value).toISOString():null}
 function normalize(value:string){return value.trim().toLocaleLowerCase()}
@@ -292,10 +291,7 @@ async function createGig(){
 // Time-aware list: land on the running gig, else the next one, else the most recent.
 type ReferenceKind='now'|'next'|'last'
 const DEFAULT_GIG_MS=4*60*60*1000
-const SCROLL_TOP_OFFSET=64
 const listEl=ref<HTMLElement|null>(null)
-const canScrollUp=ref(false)
-const canScrollDown=ref(false)
 const reference=ref<{id:string;kind:ReferenceKind}|null>(null)
 let scrolledKey=''
 
@@ -316,18 +312,40 @@ function referenceBadge(id:string){
   if(reference.value?.id!==id)return ''
   return reference.value.kind==='now'?'Nu bezig':reference.value.kind==='next'?'Volgende':'Laatste'
 }
-function updateScrollHints(){
-  const el=listEl.value
-  canScrollUp.value=!!el&&el.scrollTop>4
-  canScrollDown.value=!!el&&el.scrollTop+el.clientHeight<el.scrollHeight-4
-}
-function scrollListBy(direction:-1|1){
-  const el=listEl.value
-  el?.scrollBy({top:direction*el.clientHeight*.8,behavior:'smooth'})
-}
-// Direction labels follow the sort order: with newest first, scrolling up leads to later gigs.
-const upHint=computed(()=>sort.value==='date_desc'?'Scroll omhoog voor latere gigs':'Scroll omhoog voor eerdere gigs')
-const downHint=computed(()=>sort.value==='date_desc'?'Scroll omlaag voor eerdere gigs':'Scroll omlaag voor latere gigs')
+
+// One continuous list: a plain heading per month (also for empty months in between), then that month's gigs.
+type ListItem={type:'month';key:string;label:string;count:number}|{type:'gig';key:string;gig:GigRow}
+function monthKey(date:Date){return date.getFullYear()*12+date.getMonth()}
+const monthFormat=new Intl.DateTimeFormat('nl-NL',{month:'long',year:'numeric'})
+const listItems=computed<ListItem[]>(()=>{
+  const gigs=data.value?.gigs||[]
+  const byMonth=new Map<number,GigRow[]>()
+  const undated:GigRow[]=[]
+  for(const gig of gigs){
+    const date=gig.startsAt?new Date(gig.startsAt):null
+    if(!date||Number.isNaN(date.getTime())){undated.push(gig);continue}
+    const key=monthKey(date)
+    byMonth.set(key,[...(byMonth.get(key)||[]),gig])
+  }
+  const items:ListItem[]=[]
+  const keys=[...byMonth.keys()].sort((a,b)=>sort.value==='date_asc'?a-b:b-a)
+  if(keys.length){
+    const first=keys[0]!
+    const last=keys[keys.length-1]!
+    const step=last>=first?1:-1
+    for(let key=first;key!==last+step;key+=step){
+      const group=byMonth.get(key)||[]
+      items.push({type:'month',key:`m-${key}`,label:monthFormat.format(new Date(Math.floor(key/12),key%12,1)),count:group.length})
+      for(const gig of group)items.push({type:'gig',key:gig.id,gig})
+    }
+  }
+  if(undated.length){
+    items.push({type:'month',key:'m-undated',label:'Datum niet ingesteld',count:undated.length})
+    for(const gig of undated)items.push({type:'gig',key:gig.id,gig})
+  }
+  return items
+})
+function countLabel(count:number){return `${count} ${count===1?'gig':'gigs'}`}
 
 async function syncReference(){
   if(!import.meta.client)return
@@ -340,15 +358,13 @@ async function syncReference(){
   if(el&&key!==scrolledKey){
     scrolledKey=key
     const row=reference.value?el.querySelector<HTMLElement>(`[data-gig-id="${reference.value.id}"]`):null
-    el.scrollTop=row?Math.max(0,el.scrollTop+row.getBoundingClientRect().top-el.getBoundingClientRect().top-SCROLL_TOP_OFFSET):0
+    // Keep the month heading in view when the highlighted gig is the first of its month.
+    const previous=row?.previousElementSibling
+    const anchor=previous?.classList.contains('month-heading')?previous:row
+    el.scrollTop=anchor?Math.max(0,el.scrollTop+anchor.getBoundingClientRect().top-el.getBoundingClientRect().top):0
   }
-  updateScrollHints()
 }
-onMounted(()=>{
-  syncReference()
-  window.addEventListener('resize',updateScrollHints)
-})
-onBeforeUnmount(()=>window.removeEventListener('resize',updateScrollHints))
+onMounted(syncReference)
 watch(data,syncReference)
 
 watch(()=>route.query.new,value=>{if(value==='1')showCreate.value=true})
@@ -520,7 +536,7 @@ useSeoMeta({title:'Gigs — DJ NightLight',robots:'noindex, nofollow'})
       :advanced-open="showAdvancedFilters"
       :active-advanced-count="activeAdvancedCount"
       :has-active-filters="hasActiveFilters"
-      :results-label="`${data?.gigs.length ?? 0} ${(data?.gigs.length ?? 0) === 1 ? 'gig' : 'gigs'}`"
+      :results-label="`${data?.gigs.length ?? 0} ${(data?.gigs.length ?? 0) === 1 ? 'resultaat' : 'resultaten'}`"
       @toggle-advanced="showAdvancedFilters = !showAdvancedFilters"
       @clear-all="clearAllFilters"
     >
@@ -585,27 +601,48 @@ useSeoMeta({title:'Gigs — DJ NightLight',robots:'noindex, nofollow'})
         <label class="sort-control">
           <span>Sorteren op</span>
           <select v-model="sort" aria-label="Gigs sorteren">
-            <option value="date_desc">Datum (nieuwste eerst)</option>
-            <option value="date_asc">Datum (oudste eerst)</option>
+            <option value="date_asc">Aankomend eerst</option>
+            <option value="date_desc">Nieuwste eerst</option>
           </select>
         </label>
       </template>
     </AdminFilterBar>
 
-    <div v-if="status==='pending'&&!data" class="empty">Gigs laden…</div><div v-else-if="!data?.gigs.length" class="empty">Geen gigs gevonden met deze filters.</div>
-    <div v-else class="gig-scroller">
-      <button v-if="canScrollUp" class="scroll-hint top" type="button" @click="scrollListBy(-1)"><Icon name="lucide:chevron-up" aria-hidden="true" />{{upHint}}</button>
-      <div ref="listEl" class="gig-list" @scroll.passive="updateScrollHints"><NuxtLink v-for="gig in data.gigs" :key="gig.id" :to="`/admin/gigs/${gig.id}`" class="gig-row" :data-gig-id="gig.id" :data-reference="reference?.id===gig.id?reference.kind:undefined"><div class="date"><strong>{{gig.startsAt?new Date(gig.startsAt).getDate():'—'}}</strong><span>{{gig.startsAt?new Date(gig.startsAt).toLocaleDateString('nl-NL',{month:'short'}):'n.n.b.'}}</span></div><div class="main"><div class="title-line"><strong>{{gig.title}}</strong><span v-if="referenceBadge(gig.id)" class="reference-badge" :data-kind="reference?.kind"><Icon v-if="reference?.kind==='now'" name="lucide:calendar-clock" aria-hidden="true" />{{referenceBadge(gig.id)}}</span><AdminStatusChip kind="gig" :status="gig.status" /><AdminStatusChip v-if="followUpState(gig)" kind="followup" :status="followUpState(gig)!" /><span v-if="gig.publicVisibility" class="public">Publiek</span></div><span>{{rowClient(gig)}} · {{gig.venueName||'Geen locatie'}} · {{gig.eventType||'Soort evenement niet ingesteld'}} · {{assignedName(gig)}}</span></div><div class="right"><strong>{{money(gig.fee,gig.currency)}}</strong><span>{{formatDate(gig.startsAt)}}</span></div></NuxtLink></div>
-      <button v-if="canScrollDown" class="scroll-hint bottom" type="button" @click="scrollListBy(1)"><Icon name="lucide:chevron-down" aria-hidden="true" />{{downHint}}</button>
+    <div v-if="status==='pending'&&!data" class="empty">Gigs laden…</div>
+    <div v-else-if="!data?.gigs.length" class="empty">Geen gigs gevonden met deze filters.</div>
+    <div v-else ref="listEl" class="gig-list">
+      <template v-for="item in listItems" :key="item.key">
+        <h2 v-if="item.type==='month'" class="month-heading"><span class="month-label">{{item.label}}</span><span class="month-rule" aria-hidden="true" /><span class="month-count">{{countLabel(item.count)}}</span></h2>
+        <NuxtLink v-else :to="`/admin/gigs/${item.gig.id}`" class="gig-row" :data-gig-id="item.gig.id" :data-reference="reference?.id===item.gig.id?reference.kind:undefined">
+          <div class="date"><strong>{{item.gig.startsAt?new Date(item.gig.startsAt).getDate():'—'}}</strong><span>{{item.gig.startsAt?new Date(item.gig.startsAt).toLocaleDateString('nl-NL',{month:'short'}).replace('.',''):'n.n.b.'}}</span></div>
+          <div class="main">
+            <div class="title-line"><strong class="gig-title">{{item.gig.title}}</strong><span v-if="referenceBadge(item.gig.id)" class="reference-badge" :data-kind="reference?.kind"><Icon v-if="reference?.kind==='now'" name="lucide:calendar-clock" aria-hidden="true" />{{referenceBadge(item.gig.id)}}</span></div>
+            <span class="meta">{{rowClient(item.gig)}} · {{item.gig.venueName||'Geen locatie'}}</span>
+            <div class="chip-line"><AdminStatusChip kind="gig" :status="item.gig.status" /><AdminStatusChip v-if="followUpState(item.gig)" kind="followup" :status="followUpState(item.gig)!" /><span class="dot" aria-hidden="true">•</span><span class="visibility" :data-public="item.gig.publicVisibility">{{item.gig.publicVisibility?'Publiek':'Privé'}}</span></div>
+          </div>
+          <div class="right"><strong>{{money(item.gig.fee,item.gig.currency)}}</strong><span>{{formatTime(item.gig.startsAt)}}</span></div>
+          <Icon class="chevron" name="lucide:chevron-right" aria-hidden="true" />
+        </NuxtLink>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.gigs-page{max-width:1180px;margin-inline:auto}.status-tabs{display:flex;gap:.35rem;margin-bottom:.85rem;overflow-x:auto;scrollbar-width:none}.status-tabs button{flex:0 0 auto;min-height:2.5rem;border:1px solid var(--border);border-radius:999px;padding:.45rem .95rem;background:transparent;color:#b8b2c1;font-weight:700;font-size:.84rem;cursor:pointer}.status-tabs button:hover{color:#fff;border-color:#3d3646}.status-tabs button[aria-pressed="true"]{border-color:var(--text);background:var(--text);color:#0b0910}.notice{margin-bottom:1rem;padding:.85rem 1rem;border:1px solid #324137;border-radius:.8rem;background:#121b16;color:#b8d7c2}.page-header{display:flex;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:1.5rem}h1{margin:.2rem 0;font-size:clamp(2.5rem,6vw,4rem);letter-spacing:-.04em}.page-header p:last-child{margin:0;color:var(--text-subtle)}.primary,.secondary,.icon-button,.text-button,.picker-option{font:inherit}.primary{border:0;border-radius:.7rem;padding:.75rem 1rem;background:var(--button-primary-bg);color:var(--button-primary-fg);font-weight:800;cursor:pointer}.secondary{border:1px solid #393240;border-radius:.7rem;padding:.7rem .95rem;background:#17131c;color:var(--text);font-weight:700;cursor:pointer}.primary:disabled,.secondary:disabled{opacity:.55;cursor:not-allowed}label,.field{display:grid;gap:.35rem;color:var(--text-muted);font-size:.8rem}input,select,textarea{width:100%;border:1px solid var(--border-strong);border-radius:.65rem;padding:.7rem;background:var(--surface-input);color:var(--text)}.wide{grid-column:1/-1}.checkbox{display:flex;align-items:center;gap:.6rem}.checkbox input{width:auto}.sort-control{display:flex;align-items:center;gap:.55rem;color:var(--text-subtle);font-size:.78rem}.sort-control span{white-space:nowrap}.gig-scroller{position:relative;overflow:hidden;border:1px solid #292530;border-radius:1rem}.gig-list{position:relative;max-height:min(40rem,calc(100dvh - 18rem));min-height:12rem;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.scroll-hint{position:absolute;left:0;right:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:.4rem;border:0;padding:.55rem 1rem;color:#b9a5dc;font:inherit;font-size:.74rem;cursor:pointer}.scroll-hint.top{top:0;padding-bottom:1.4rem;background:linear-gradient(#1b1226,rgba(27,18,38,.85) 45%,transparent)}.scroll-hint.bottom{bottom:0;padding-top:1.4rem;background:linear-gradient(transparent,rgba(27,18,38,.85) 55%,#1b1226)}.scroll-hint:hover{color:#fff}.gig-row[data-reference]{background:linear-gradient(90deg,rgba(139,92,246,.16),rgba(139,92,246,.06));box-shadow:inset 0 0 0 1px rgba(167,139,250,.55),0 0 22px rgba(139,92,246,.18)}.gig-row[data-reference]:hover{background:linear-gradient(90deg,rgba(139,92,246,.22),rgba(139,92,246,.09))}.reference-badge{display:inline-flex;align-items:center;gap:.3rem;padding:.18rem .5rem;border:1px solid rgba(167,139,250,.5);border-radius:999px;background:rgba(139,92,246,.2);color:#e3d6ff;font-size:.72rem;font-weight:700;white-space:nowrap}.reference-badge[data-kind=last]{background:transparent;color:#b9a5dc}.gig-row{display:grid;grid-template-columns:3.2rem minmax(0,1fr) auto;gap:1rem;align-items:center;padding:.95rem 1rem;border-bottom:1px solid #242029;text-decoration:none}.gig-row:last-child{border-bottom:0}.gig-row:hover{background:#141119}.date{display:grid;place-items:center;padding:.45rem;border-radius:.7rem;background:#1c1822}.date span{font-size:.75rem;color:#8d8696;text-transform:uppercase}.main{min-width:0}.title-line{display:flex;align-items:center;gap:.45rem;min-width:0}.main>span,.right span{display:block;color:#817a8b;font-size:.78rem}.status,.public{padding:.18rem .4rem;border-radius:999px;font-size:.75rem;text-transform:uppercase}.status{background:#27222e;color:#b8afc2}.status[data-status=booked]{background:#14251d;color:#9be6ba}.status[data-status=declined],.status[data-status=cancelled]{background:#2a181c;color:#e7a2ad}.public{background:#1a2030;color:#aebff8}.right{text-align:right}.right strong{display:block}.empty{padding:2rem;border:1px dashed #302a38;border-radius:1rem;color:#817a8b}.error{color:#ff9c9c}
+.gigs-page{display:flex;flex-direction:column;flex:1 1 auto;width:100%;max-width:1180px;min-height:0;margin-inline:auto}.gigs-page>*{flex:none}.gigs-page>.gig-list{flex:1 1 0}.status-tabs{display:flex;gap:.35rem;margin-bottom:.85rem;overflow-x:auto;scrollbar-width:none}.status-tabs button{flex:0 0 auto;min-height:2.5rem;border:1px solid var(--border);border-radius:999px;padding:.45rem .95rem;background:transparent;color:#b8b2c1;font-weight:700;font-size:.84rem;cursor:pointer}.status-tabs button:hover{color:#fff;border-color:#3d3646}.status-tabs button[aria-pressed="true"]{border-color:var(--text);background:var(--text);color:#0b0910}.notice{margin-bottom:1rem;padding:.85rem 1rem;border:1px solid #324137;border-radius:.8rem;background:#121b16;color:#b8d7c2}.page-header{display:flex;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:1rem}h1{margin:.2rem 0;font-size:clamp(2.25rem,4.5vw,3.25rem);letter-spacing:-.04em;line-height:1}.page-header p:last-child{margin:0;color:var(--text-subtle)}.primary,.secondary,.icon-button,.text-button,.picker-option{font:inherit}.primary{border:0;border-radius:.7rem;padding:.75rem 1rem;background:var(--button-primary-bg);color:var(--button-primary-fg);font-weight:800;cursor:pointer}.secondary{border:1px solid #393240;border-radius:.7rem;padding:.7rem .95rem;background:#17131c;color:var(--text);font-weight:700;cursor:pointer}.primary:disabled,.secondary:disabled{opacity:.55;cursor:not-allowed}label,.field{display:grid;gap:.35rem;color:var(--text-muted);font-size:.8rem}input,select,textarea{width:100%;border:1px solid var(--border-strong);border-radius:.65rem;padding:.7rem;background:var(--surface-input);color:var(--text)}.wide{grid-column:1/-1}.checkbox{display:flex;align-items:center;gap:.6rem}.checkbox input{width:auto}.sort-control{display:flex;align-items:center;gap:.55rem;color:var(--text-subtle);font-size:.78rem}.sort-control span{white-space:nowrap}.gig-list{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#6d4bb8 transparent;padding-right:.4rem}
+.month-heading{display:flex;align-items:center;gap:.9rem;margin:0;padding:1.15rem .25rem .5rem;color:#d8d0e4;font-size:.78rem;font-weight:700;letter-spacing:.17em;text-transform:uppercase}.month-heading:first-child{padding-top:.35rem}.month-label{white-space:nowrap}.month-rule{flex:1;height:1px;background:linear-gradient(90deg,rgba(157,92,255,.55),rgba(157,92,255,.08))}.month-count{color:var(--text-subtle);font-size:.8rem;font-weight:500;letter-spacing:0;text-transform:none;white-space:nowrap}
+.gig-row{display:grid;grid-template-columns:3.1rem minmax(0,1fr) auto 1rem;gap:.8rem;align-items:center;padding:.6rem .75rem;border-bottom:1px solid #242029;border-radius:.7rem;color:inherit;text-decoration:none}.gig-row:hover{background:#141119}.gig-row:focus-visible{outline:2px solid #9c82d9;outline-offset:-2px}
+.gig-row[data-reference]{border-bottom-color:transparent;background:linear-gradient(90deg,rgba(139,92,246,.17),rgba(139,92,246,.06));box-shadow:inset 0 0 0 1px rgba(167,139,250,.55)}.gig-row[data-reference]:hover{background:linear-gradient(90deg,rgba(139,92,246,.23),rgba(139,92,246,.09))}
+.reference-badge{display:inline-flex;flex:none;align-items:center;gap:.3rem;padding:.12rem .5rem;border:1px solid rgba(167,139,250,.5);border-radius:999px;background:rgba(139,92,246,.2);color:#e3d6ff;font-size:.7rem;font-weight:700;white-space:nowrap}.reference-badge[data-kind=last]{background:transparent;color:#b9a5dc}
+.date{display:grid;place-items:center;align-content:center;gap:.05rem;height:3rem;border-radius:.7rem;background:#1c1822;line-height:1}.date strong{font-size:1.2rem}.date span{font-size:.68rem;color:#9a93a4;text-transform:uppercase}
+.main{display:grid;gap:.15rem;min-width:0}.title-line{display:flex;align-items:center;gap:.5rem;min-width:0}.gig-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1rem}.meta{overflow:hidden;color:#9a93a4;font-size:.8rem;text-overflow:ellipsis;white-space:nowrap}
+.chip-line{display:flex;align-items:center;gap:.4rem;min-width:0;overflow:hidden}.chip-line :deep(.status-chip){padding:.05rem .5rem;font-size:.7rem}.dot{color:#6b6475;font-size:.7rem}.visibility{padding:.1rem .45rem;border-radius:.4rem;background:#1c1822;color:#a39cad;font-size:.66rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.visibility[data-public=true]{background:#1a2030;color:#aebff8}
+.right{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.right strong{display:block}.right span{display:block;color:#9a93a4;font-size:.82rem}.chevron{width:1rem;height:1rem;color:#8d8696}
+.gigs-page :deep(.filter-system){gap:.6rem;margin-bottom:.6rem}.gigs-page :deep(.results-toolbar>strong){font-size:.9rem;font-weight:600}
+.empty{padding:2rem;border:1px dashed #302a38;border-radius:1rem;color:#817a8b}.error{color:#ff9c9c}
 
 .modal-backdrop{position:fixed;inset:0;z-index:var(--z-modal);display:grid;place-items:center;padding:1rem;background:rgba(4,3,6,.78);backdrop-filter:blur(10px)}.modal-card{width:min(940px,100%);max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid #342d3b;border-radius:1.2rem;background:#0d0b10;box-shadow:0 28px 100px rgba(0,0,0,.6)}.modal-header{position:sticky;top:0;z-index:4;display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:1.25rem 1.35rem;border-bottom:1px solid #27222d;background:rgba(13,11,16,.96);backdrop-filter:blur(12px)}.modal-header h2{margin:.12rem 0 .2rem;font-size:1.8rem;letter-spacing:-.035em}.modal-header p:last-child{margin:0;color:#837b8c;font-size:.86rem}.icon-button{display:grid;width:2.35rem;height:2.35rem;place-items:center;border:1px solid #342e3b;border-radius:.7rem;background:#151119;color:#c8c0d0;font-size:1.15rem;cursor:pointer}.modal-form{padding:0 1.35rem 1.35rem}.form-section{display:grid;grid-template-columns:10rem minmax(0,1fr);gap:1.2rem;padding:1.25rem 0;border-bottom:1px solid #211d25}.section-heading{display:grid;align-content:start;gap:.25rem}.section-heading strong{color:#f4eff8}.section-heading span{color:var(--text-subtle);font-size:.75rem;line-height:1.45}.form-grid,.compact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}.timing-grid{grid-template-columns:1.35fr .8fr 1.35fr}.relation-grid{align-items:start}.field-label{color:var(--text-muted)}.picker{position:relative}.picker-input-row{display:flex;gap:.45rem}.picker-input-row input{min-width:0}.text-button{border:1px solid var(--border-strong);border-radius:.65rem;padding:0 .7rem;background:#151119;color:#aaa3b3;cursor:pointer}.picker-menu{position:absolute;z-index:7;top:calc(100% + .35rem);left:0;right:0;max-height:15rem;overflow:auto;padding:.35rem;border:1px solid #39313f;border-radius:.75rem;background:#131017;box-shadow:0 16px 45px rgba(0,0,0,.45)}.picker-option{display:flex;width:100%;align-items:center;justify-content:space-between;gap:.75rem;border:0;border-radius:.55rem;padding:.65rem .7rem;background:transparent;color:#f4eff8;text-align:left;cursor:pointer}.picker-option[data-active=true],.picker-option[data-selected=true]{background:#211a29}.picker-option strong{display:flex;align-items:center;gap:.45rem;min-width:0;overflow-wrap:anywhere}.create-option strong{color:#d7c6ef}.picker-option span{color:var(--text-subtle);font-size:.72rem}.picker-empty{padding:.8rem;color:var(--text-subtle);font-size:.78rem}.inline-create-header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;color:#f4eff8;font-size:.82rem}.inline-create-header .text-button{padding:.35rem .6rem;font-size:.72rem}.inline-create{display:grid;gap:.75rem;margin-top:.35rem;padding:.8rem;border:1px solid #302938;border-radius:.8rem;background:#121016}.compact-grid{gap:.6rem}.compact-grid label{font-size:.75rem}.inline-create .secondary{justify-self:start;font-size:.78rem}.modal-error{margin:1rem 0 0}.modal-actions{position:sticky;bottom:-1.35rem;z-index:4;display:flex;justify-content:flex-end;gap:.65rem;margin:0 -1.35rem -1.35rem;padding:1rem 1.35rem;border-top:1px solid #27222d;background:rgba(13,11,16,.96);backdrop-filter:blur(12px)}
 
 @media(max-width:900px){.form-section{grid-template-columns:1fr;gap:.75rem}.section-heading{max-width:34rem}.timing-grid{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:650px){.page-header{align-items:start;flex-direction:column}.page-header .primary{width:100%}.form-grid,.compact-grid,.timing-grid{grid-template-columns:1fr}.wide{grid-column:auto}.gig-row{grid-template-columns:3.2rem minmax(0,1fr)}.right{grid-column:2;text-align:left}.title-line{flex-wrap:wrap}.modal-backdrop{padding:0}.modal-card{width:100%;height:100dvh;max-height:none;border:0;border-radius:0}.modal-header{padding:1rem}.modal-form{padding:0 1rem 1rem}.form-section{padding:1rem 0}.modal-actions{bottom:-1rem;margin:0 -1rem -1rem;padding:1rem}.modal-actions .primary,.modal-actions .secondary{flex:1}}
+@media(max-width:650px){.page-header{margin-bottom:.75rem}.page-header .primary{flex:none;padding:.65rem .9rem}.page-header p:last-child{font-size:.85rem}.form-grid,.compact-grid,.timing-grid{grid-template-columns:1fr}.wide{grid-column:auto}.gig-row{grid-template-columns:2.9rem minmax(0,1fr) auto 1rem;gap:.6rem;padding-inline:.5rem}.gigs-page :deep(.primary-row){flex-wrap:nowrap;padding:.5rem}.gigs-page :deep(.primary-controls){grid-template-columns:minmax(0,1fr) 7.5rem}.gigs-page :deep(.primary-controls>:first-child){grid-column:auto}.gigs-page :deep(.more-filters){position:relative;flex:none;width:2.75rem;min-width:0;padding:0}.gigs-page :deep(.more-label),.gigs-page :deep(.more-filters .caret){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.gigs-page :deep(.advanced-row){grid-template-columns:repeat(2,minmax(0,1fr))}.gigs-page :deep(.results-toolbar){flex-direction:row;align-items:center}.gigs-page :deep(.toolbar-actions){width:auto}.gigs-page :deep(.toolbar-actions select){width:auto;max-width:11rem}.modal-backdrop{padding:0}.modal-card{width:100%;height:100dvh;max-height:none;border:0;border-radius:0}.modal-header{padding:1rem}.modal-form{padding:0 1rem 1rem}.form-section{padding:1rem 0}.modal-actions{bottom:-1rem;margin:0 -1rem -1rem;padding:1rem}.modal-actions .primary,.modal-actions .secondary{flex:1}}
 </style>
