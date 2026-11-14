@@ -39,7 +39,7 @@ const hasToolbar = computed(() => Boolean(slots.toolbar))
           @click="emit('toggleAdvanced')"
         >
           <Icon name="lucide:list-filter" aria-hidden="true" />
-          <span>Meer filters</span>
+          <span class="more-label">Meer filters</span>
           <span v-if="props.activeAdvancedCount" class="count-badge">{{ props.activeAdvancedCount }}</span>
           <Icon class="caret" :name="props.advancedOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'" aria-hidden="true" />
         </button>

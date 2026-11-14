@@ -24,6 +24,8 @@ useHead({
 const online = useOnline()
 const blocked = computed(() => !online.value && !worksOffline(route.path))
 const postEditorRoute = computed(() => route.path === '/admin/post-generator')
+// The gigs list is a viewport-height workspace: the page does not scroll, only the list inside it.
+const fitRoute = computed(() => /^\/admin\/gigs\/?$/.test(route.path))
 const mobileOpen = ref(false)
 const sidebar = ref<HTMLElement | null>(null)
 
@@ -54,7 +56,7 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
 </script>
 
 <template>
-  <div class="admin-shell" :class="{ 'post-editor-route': postEditorRoute }" @keydown="onKeydown">
+  <div class="admin-shell" :class="{ 'post-editor-route': postEditorRoute, 'fit-route': fitRoute }" @keydown="onKeydown">
     <a class="skip-link" href="#main">Naar de inhoud</a>
     <header class="mobile-header">
       <NuxtLink to="/admin" class="brand" aria-label="NightLight">
@@ -165,6 +167,27 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
   padding: 1.25rem clamp(1rem, 2vw, 1.75rem) 1rem;
 }
 
+/* Same idea for the gigs list: the shell is exactly one viewport tall and the
+   page fills what is left, so the page's own list is the only scroll area. */
+.fit-route {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.fit-route .mobile-header,
+.fit-route .offline-banner { flex: none; }
+.fit-route .admin-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding-block: 1.5rem 1.25rem;
+}
+
 @media (max-width: 820px) {
   .mobile-header {
     position: sticky;
@@ -228,6 +251,8 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
   /* Touch-sized controls on a phone (the post editor sizes its own). */
   .admin-shell:not(.post-editor-route) .admin-main :deep(:is(button, select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]))) { min-height: 2.75rem; }
   .post-editor-route .admin-main { padding-top: 1rem; }
+  /* Bottom navigation is fixed (3.25rem tabs + padding), so the page ends above it. */
+  .fit-route .admin-main { padding-block: .75rem calc(4.5rem + env(safe-area-inset-bottom)); padding-inline: 1rem; }
   .backdrop {
     position: fixed;
     inset: 0;
