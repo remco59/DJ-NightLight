@@ -63,7 +63,7 @@ services:
       - -c
       - |
         while true; do
-          /scripts/backup.sh || echo "Backup run failed" >&2
+          /bin/sh /scripts/backup.sh || echo "Backup run failed" >&2
           sleep "${BACKUP_INTERVAL_SECONDS}"
         done
     volumes:
