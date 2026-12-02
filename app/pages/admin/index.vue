@@ -87,6 +87,7 @@ useSeoMeta({
     <AdminDashboardHeader
       :name="firstName"
       :can-create="canManageGigs"
+      :can-search="user?.role !== 'content_editor'"
       :refreshing="status === 'pending'"
       :updated-label="updatedLabel"
       @refresh="() => refresh()"

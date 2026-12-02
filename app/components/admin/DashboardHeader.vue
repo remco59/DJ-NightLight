@@ -5,6 +5,7 @@ import { greeting } from '~~/shared/dashboard'
 defineProps<{
   name: string | null
   canCreate: boolean
+  canSearch?: boolean
   refreshing: boolean
   updatedLabel: string
 }>()
@@ -23,6 +24,7 @@ const hello = greeting(now)
       <p class="sub">Jouw NightLight overzicht · {{ dateLabel }}</p>
     </div>
     <div class="actions">
+      <AdminDashboardSearch v-if="canSearch" />
       <button type="button" class="refresh" :aria-label="`Vernieuwen. ${updatedLabel}`" :title="updatedLabel || 'Vernieuwen'" @click="$emit('refresh')">
         <Icon name="lucide:refresh-cw" :class="{ spinning: refreshing }" aria-hidden="true" />
       </button>
@@ -52,7 +54,7 @@ h1 { margin: 0; font-size: clamp(2.2rem, 4vw, 3.3rem); line-height: 1; letter-sp
 @media (prefers-reduced-motion: reduce) { .spinning { animation: none; } }
 @media (max-width: 720px) {
   .dash-header { flex-direction: column; align-items: stretch; gap: 1rem; margin-bottom: 1.1rem; }
-  .actions { width: 100%; }
+  .actions { width: 100%; flex-wrap: wrap; }
   .new-gig { flex: 1; min-height: 3rem; }
   .refresh { width: 3rem; height: 3rem; }
 }
