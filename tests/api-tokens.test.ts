@@ -42,10 +42,19 @@ describe('API token route allowlist', () => {
     expect(apiTokenDenial('write', 'POST', '/api/admin/gigs')).toBeNull()
     expect(apiTokenDenial('write', 'PUT', `/api/admin/gigs/${id}`)).toBeNull()
     expect(apiTokenDenial('write', 'POST', `/api/admin/video-projects/${id}/render`)).toBeNull()
+    expect(apiTokenDenial('write', 'POST', '/api/admin/clients')).toBeNull()
+    expect(apiTokenDenial('write', 'PUT', `/api/admin/clients/${id}`)).toBeNull()
+    expect(apiTokenDenial('write', 'POST', '/api/admin/venues')).toBeNull()
+    expect(apiTokenDenial('write', 'PUT', `/api/admin/venues/${id}`)).toBeNull()
+    expect(apiTokenDenial('read', 'PUT', `/api/admin/venues/${id}`)).toMatch(/alleen-lezen/)
   })
 
   it('never allows deletes or routes outside the allowlist', () => {
     expect(apiTokenDenial('write', 'DELETE', `/api/admin/gigs/${id}`)).not.toBeNull()
+    expect(apiTokenDenial('write', 'DELETE', `/api/admin/clients/${id}`)).not.toBeNull()
+    // Personal-data export and anonymization stay session-only.
+    expect(apiTokenDenial('write', 'GET', `/api/admin/clients/${id}/export`)).not.toBeNull()
+    expect(apiTokenDenial('write', 'POST', `/api/admin/clients/${id}/anonymize`)).not.toBeNull()
     expect(apiTokenDenial('write', 'DELETE', `/api/admin/video-projects/${id}`)).not.toBeNull()
     for (const path of [
       '/api/admin/users',

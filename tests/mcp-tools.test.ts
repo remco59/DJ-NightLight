@@ -80,6 +80,39 @@ describe('MCP tools', () => {
     expect(put[2].body.contacts[0]).not.toHaveProperty('id')
   })
 
+  it('creates clients and venues without sending null text', async () => {
+    const api = vi.fn(async () => ({ client: { id: gigId }, venue: { id: gigId } }))
+    const { client, onWrite } = await connect('write', api)
+    await client.callTool({ name: 'create_client', arguments: { type: 'person', firstName: 'Anna', email: null } })
+    expect(api).toHaveBeenCalledWith('POST', '/api/admin/clients', { body: { type: 'person', firstName: 'Anna', email: '' } })
+    await client.callTool({ name: 'create_venue', arguments: { name: 'De Peer', city: 'Groningen' } })
+    expect(api).toHaveBeenCalledWith('POST', '/api/admin/venues', { body: { name: 'De Peer', city: 'Groningen' } })
+    expect(onWrite).toHaveBeenCalledWith('create_venue')
+  })
+
+  it('merges client updates into the current record because the route replaces it', async () => {
+    const api = vi.fn(async (method: string) => method === 'GET'
+      ? { client: { id: gigId, type: 'company', companyName: 'Acme', firstName: null, email: 'a@acme.nl', phone: '06', notes: null, emailAutomationDisabled: ['x'] }, history: [] }
+      : { client: { id: gigId } })
+    const { client } = await connect('write', api as ApiCall)
+    await client.callTool({ name: 'update_client', arguments: { id: gigId, phone: '0612345678', email: null } })
+    const put = api.mock.calls.find(call => call[0] === 'PUT') as any[]
+    expect(put[1]).toBe(`/api/admin/clients/${gigId}`)
+    expect(put[2].body).toMatchObject({ type: 'company', companyName: 'Acme', phone: '0612345678', email: '', firstName: '', notes: '' })
+    // Omitted = unchanged on the route, so the automation opt-outs are left alone.
+    expect(put[2].body).not.toHaveProperty('emailAutomationDisabled')
+  })
+
+  it('merges venue updates into the current record', async () => {
+    const api = vi.fn(async (method: string) => method === 'GET'
+      ? { venue: { id: gigId, name: 'De Peer', city: 'Groningen', technicalNotes: null, website: 'https://depeer.nl' }, history: [] }
+      : { venue: { id: gigId } })
+    const { client } = await connect('write', api as ApiCall)
+    await client.callTool({ name: 'update_venue', arguments: { id: gigId, technicalNotes: '2x 16A' } })
+    const put = api.mock.calls.find(call => call[0] === 'PUT') as any[]
+    expect(put[2].body).toMatchObject({ name: 'De Peer', city: 'Groningen', website: 'https://depeer.nl', technicalNotes: '2x 16A' })
+  })
+
   it('turns API errors into tool errors instead of crashing', async () => {
     const api = vi.fn(async () => { throw Object.assign(new Error('x'), { statusCode: 409, statusMessage: 'Deze gig is ondertussen gewijzigd' }) })
     const { client } = await connect('read', api)
