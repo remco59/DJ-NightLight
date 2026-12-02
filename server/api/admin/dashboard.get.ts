@@ -170,7 +170,7 @@ export default defineEventHandler(async (event) => {
         .innerJoin(gigs, eq(invoices.gigId, gigs.id))
         .where(and(invoiceWhere, lt(invoices.dueDate, today)))
         .orderBy(asc(invoices.dueDate))
-        .limit(3)
+        .limit(10)
 
   const [overdueCountRow] = user.role === 'dj'
     ? [{ value: 0 }]
@@ -204,7 +204,7 @@ export default defineEventHandler(async (event) => {
     .leftJoin(contractSubmissions, eq(contractSubmissions.gigId, gigs.id))
     .where(openContractWhere)
     .orderBy(asc(gigs.startsAt))
-    .limit(5)
+    .limit(10)
 
   const [openContractCountRow] = await db
     .select({ value: count() })
@@ -275,7 +275,7 @@ export default defineEventHandler(async (event) => {
         href: `/admin/gigs/${lead.gigId}`,
       }
     }),
-  ].sort(compareAttention).slice(0, 5)
+  ].sort(compareAttention).slice(0, 12)
 
   const weekGigWhere = assignment
     ? and(
