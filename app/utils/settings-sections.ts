@@ -30,6 +30,7 @@ export const settingsGroups: SettingsGroup[] = [
   ] },
   { label: 'Team', sections: [
     { label: 'Gebruikers', to: '/admin/settings/users', icon: 'lucide:user-cog', roles: owner },
+    { label: 'AI-agents (MCP)', to: '/admin/settings/api-tokens', icon: 'lucide:bot', roles: owner },
     { label: 'Mijn account', to: '/admin/settings/account', icon: 'lucide:lock-keyhole', roles: everyone },
   ] },
   { label: 'Systeem', sections: [

@@ -11,6 +11,10 @@ The HTTP API is described in [`openapi.yaml`](./openapi.yaml) (OpenAPI 3.1). It 
 
 The success responses are described as plain JSON objects (or files for downloads); the exact response fields are not part of the spec. Read the route for those.
 
+## AI agents (MCP)
+
+AI agents can use a subset of the admin API through an MCP server with API tokens; see [`MCP.md`](./MCP.md).
+
 ## Keeping it up to date
 
 The spec is generated from the route files, so do not edit it by hand:
