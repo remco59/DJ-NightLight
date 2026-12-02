@@ -18,6 +18,8 @@ export const RATE_LIMITS = {
   availability: { limit: 60, windowMs: 10 * 60 * 1000, message: 'Te veel verzoeken. Probeer het later opnieuw.' },
   // Client portal (magic-link URLs)
   portal: { limit: 60, windowMs: 10 * 60 * 1000, message: 'Te veel verzoeken aan het portaal. Probeer het later opnieuw.' },
+  // AI agents using an API token (admin API and MCP endpoint), per token
+  mcp: { limit: 600, windowMs: 10 * 60 * 1000, message: 'Te veel verzoeken met deze API-token. Probeer het later opnieuw.' },
   // Baseline per client and API area for public, portal and auth routes
   baseline: { limit: 300, windowMs: 15 * 60 * 1000, message: 'Te veel verzoeken. Probeer het later opnieuw.' },
 } as const

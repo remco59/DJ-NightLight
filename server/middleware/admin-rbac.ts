@@ -1,5 +1,9 @@
 import type { AdminPermission } from '../../shared/auth'
 import { permissionAllowed } from '../../shared/auth'
+import { apiTokenDenial } from '../../shared/api-tokens'
+import { bearerToken } from '../utils/api-token-core'
+import { resolveApiToken } from '../utils/api-token'
+import { assertRateLimit } from '../utils/rate-limit'
 import { requireStaff } from '../utils/require-staff'
 
 function requiredPermission(pathname: string, method: string): AdminPermission {
@@ -55,6 +59,16 @@ function requiredPermission(pathname: string, method: string): AdminPermission {
 export default defineEventHandler(async (event) => {
   const pathname = getRequestURL(event).pathname
   if (!pathname.startsWith('/api/admin/')) return
+
+  // AI agents authenticate with an API token instead of a session cookie; tokens only reach a short route allowlist.
+  const token = bearerToken(getRequestHeader(event, 'authorization'))
+  if (token) {
+    const auth = await resolveApiToken(token)
+    assertRateLimit(event, 'mcp', auth.tokenId)
+    const denial = apiTokenDenial(auth.scope, event.method, pathname)
+    if (denial) throw createError({ statusCode: 403, statusMessage: denial })
+    event.context.apiToken = auth
+  }
 
   const user = await requireStaff(event)
   const permission = requiredPermission(pathname, event.method)

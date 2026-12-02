@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.136",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@nuxt/icon": "^2.5.1",
     "@remotion/bundler": "4.0.526",
     "@remotion/fonts": "4.0.526",

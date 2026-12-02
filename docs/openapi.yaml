@@ -12,6 +12,8 @@ info:
 tags:
   - name: admin/account
     description: Back office (ingelogde medewerkers)
+  - name: admin/api-tokens
+    description: Back office (ingelogde medewerkers)
   - name: admin/business-settings
     description: Back office (ingelogde medewerkers)
   - name: admin/calendar
@@ -129,6 +131,103 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /api/admin/api-tokens:
+    get:
+      operationId: getAdminApiTokens
+      tags:
+        - admin/api-tokens
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postAdminApiTokens
+      tags:
+        - admin/api-tokens
+      description: Days until the token stops working; omit for a token that never expires.
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                scope:
+                  type: string
+                  enum:
+                    - read
+                    - write
+                expiresInDays:
+                  anyOf:
+                    - type: integer
+                      minimum: 1
+                      maximum: 730
+                    - type: "null"
+              required:
+                - name
+                - scope
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/admin/api-tokens/{id}:
+    delete:
+      operationId: deleteAdminApiTokensById
+      tags:
+        - admin/api-tokens
+      description: Revokes a token. The row stays so the audit trail still points at something.
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/admin/business-settings:
     get:
       operationId: getAdminBusinessSettings
