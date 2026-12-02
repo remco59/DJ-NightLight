@@ -1,6 +1,6 @@
 # MCP server (AI agents)
 
-The back-office exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so AI agents (Claude Desktop, Claude Code, other MCP clients) can read and edit gigs and start video projects.
+The back-office exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so AI agents (Claude Desktop, Claude Code, other MCP clients) can read and edit gigs, clients, venues, website copy and video projects, check availability, and prepare quotes and social posts as drafts.
 
 - Endpoint: `POST /mcp` (Streamable HTTP, stateless, JSON responses).
 - Auth: `Authorization: Bearer nlk_…` — an API token, not a login session.
@@ -22,9 +22,21 @@ Client configuration (e.g. `.mcp.json`):
 | --- | --- | --- |
 | `list_gigs`, `get_gig` | read | Search/filter gigs; one gig with contacts, run-of-show and recent activity (no invoices or quotes). |
 | `list_clients`, `list_venues` | read | Look up ids to link to a gig. |
+| `get_client`, `get_venue` | read | All fields of one client/venue plus its gig history. |
+| `create_client`, `update_client`, `create_venue`, `update_venue` | write | The routes replace the whole record, so `update_*` merges into the current one first; `null`/`""` clears a field. A client's email-automation opt-outs are left unchanged. Export and anonymization (AVG) stay session-only. |
 | `list_video_projects`, `get_video_project`, `list_video_renders` | read | Browse video projects, read the timeline JSON, check export progress. |
 | `create_gig`, `update_gig` | write | `update_gig` merges into the current gig, uses the gig's version check (a concurrent edit is rejected) and does **not** email the client unless `notifyClient` is true. |
 | `create_video_project`, `update_video_project`, `duplicate_video_project`, `start_video_render` | write | Create/rename/replace a project's timeline (revision-checked), copy it, queue an export. |
+| `check_availability`, `list_calendar` | read | Overlapping leads/booked gigs for a time slot (`free: true` when none); all gigs in a period. |
+| `duplicate_gig` | write | Copy a gig as a new private lead. |
+| `get_gig_client_input`, `list_gig_emails` | read | Client-portal answers and music wishes plus the booking form; planned/sent/failed emails (no invoice data or email variables). Sending stays session-only. |
+| `get_dashboard` | read | The dashboard overview, including revenue and unpaid-invoice totals. |
+| `create_quote_draft`, `get_quote` | write / read | Start a draft quote from a gig and read it. Editing, sending and invoicing stay session-only. |
+| `list_reviews`, `set_review_published` | read / write | Reviews with average rating; show or hide one on the website (consent is still checked). |
+| `list_media`, `browse_media_folder` | read | Search the media library; list the server media folder. |
+| `list_post_exports`, `list_social_posts`, `create_social_draft` | read / write | `create_social_draft` only saves concepts: the route refuses any other `mode` for a token, so publishing and scheduling stay with a person. |
+| `get_site_content`, `update_site_content` | read / write | Homepage copy; changes merge into the current content and are live immediately. |
+| `list_landing_pages`, `get_landing_page`, `update_landing_page` | read / write | Landing-page text and sections; slug, publishing and navigation are kept as they are by the tool. |
 
 A read-only token does not even list the write tools.
 

@@ -42,10 +42,38 @@ describe('API token route allowlist', () => {
     expect(apiTokenDenial('write', 'POST', '/api/admin/gigs')).toBeNull()
     expect(apiTokenDenial('write', 'PUT', `/api/admin/gigs/${id}`)).toBeNull()
     expect(apiTokenDenial('write', 'POST', `/api/admin/video-projects/${id}/render`)).toBeNull()
+    expect(apiTokenDenial('write', 'POST', '/api/admin/clients')).toBeNull()
+    expect(apiTokenDenial('write', 'PUT', `/api/admin/clients/${id}`)).toBeNull()
+    expect(apiTokenDenial('write', 'POST', '/api/admin/venues')).toBeNull()
+    expect(apiTokenDenial('write', 'PUT', `/api/admin/venues/${id}`)).toBeNull()
+    expect(apiTokenDenial('read', 'PUT', `/api/admin/venues/${id}`)).toMatch(/alleen-lezen/)
+    expect(apiTokenDenial('write', 'PATCH', `/api/admin/reviews/${id}`)).toBeNull()
+    expect(apiTokenDenial('read', 'PATCH', `/api/admin/reviews/${id}`)).toMatch(/alleen-lezen/)
+    expect(apiTokenDenial('read', 'GET', '/api/admin/gigs/conflicts')).toBeNull()
+    expect(apiTokenDenial('write', 'POST', `/api/admin/gigs/${id}/quote`)).toBeNull()
+  })
+
+  it('keeps sending, publishing and finance actions session-only', () => {
+    for (const [method, path] of [
+      ['POST', `/api/admin/quotes/${id}/send`],
+      ['PUT', `/api/admin/quotes/${id}`],
+      ['POST', `/api/admin/quotes/${id}/invoice`],
+      ['POST', `/api/admin/gigs/${id}/emails`],
+      ['PATCH', `/api/admin/social/posts/${id}`],
+      ['POST', `/api/admin/social/posts/${id}/retry`],
+      ['POST', '/api/admin/landing-pages'],
+      ['PUT', '/api/admin/business-settings'],
+    ] as const) {
+      expect(apiTokenDenial('write', method, path), `${method} ${path}`).not.toBeNull()
+    }
   })
 
   it('never allows deletes or routes outside the allowlist', () => {
     expect(apiTokenDenial('write', 'DELETE', `/api/admin/gigs/${id}`)).not.toBeNull()
+    expect(apiTokenDenial('write', 'DELETE', `/api/admin/clients/${id}`)).not.toBeNull()
+    // Personal-data export and anonymization stay session-only.
+    expect(apiTokenDenial('write', 'GET', `/api/admin/clients/${id}/export`)).not.toBeNull()
+    expect(apiTokenDenial('write', 'POST', `/api/admin/clients/${id}/anonymize`)).not.toBeNull()
     expect(apiTokenDenial('write', 'DELETE', `/api/admin/video-projects/${id}`)).not.toBeNull()
     for (const path of [
       '/api/admin/users',
@@ -55,7 +83,7 @@ describe('API token route allowlist', () => {
       '/api/admin/business-settings',
       '/api/admin/stripe/settings',
       `/api/admin/gigs/${id}/invoice`,
-      `/api/admin/gigs/${id}/emails`,
+      `/api/admin/gigs/${id}/email-plan`,
       '/api/admin/session/revoke-all',
     ]) {
       expect(apiTokenDenial('write', 'GET', path), path).not.toBeNull()
