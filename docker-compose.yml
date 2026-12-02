@@ -130,6 +130,16 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
+    # Same proxy network as docker-compose.unraid.yml, so Nginx Proxy Manager keeps
+    # reaching nightlight-web-1:3000 whichever file the stack was recreated from.
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:-proxynet}
+    external: true
 
 volumes:
   nightlight-db:

@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { reviewStars } from '~~/shared/reviews'
 import { businessJsonLd, jsonLdScript } from '~~/shared/seo'
-import { responsiveImage } from '~~/shared/responsive-image'
+import { responsiveImage, staticPhoto } from '~~/shared/responsive-image'
 import { dutchDayOfMonth, dutchMonthShort, dutchShortDate, dutchTimeRange } from '~~/shared/dutch-date'
 
 definePageMeta({ layout: 'public' })
-
-const { data } = await useSiteContent()
-const content = computed(() => data.value?.content)
 
 type RecentGig = {
   title: string
@@ -16,17 +13,23 @@ type RecentGig = {
   venue: string | null
   city: string | null
 }
+type UpcomingShow = { title: string, startsAt: string, endsAt: string | null, location: string | null }
 
-const { data: recentGigData } = await useFetch<{ gigs: RecentGig[] }>('/api/public/recent-gigs', {
-  key: 'home-recent-gigs',
-})
+// Everything this page needs from the API is requested at once: awaiting the calls
+// one after the other made the server render wait for the sum of their latencies.
+const [{ data }, { data: recentGigData }, { data: agendaData }, { data: reviewData }] = await Promise.all([
+  useSiteContent(),
+  useFetch<{ gigs: RecentGig[] }>('/api/public/recent-gigs', { key: 'home-recent-gigs' }),
+  // Same request (and cache key) as the agenda page: upcoming public shows are the
+  // strongest proof that NightLight is booked, so the home page shows the next few.
+  useFetch<{ gigs: UpcomingShow[] }>('/api/public/agenda', { key: 'public-agenda' }),
+  // Reviews the owner approved, for clients who allowed it. The section stays out when there are none.
+  useFetch<{ reviews: Array<{ rating: number, comment: string, author: string, createdAt: string }> }>('/api/public/reviews', { key: 'public-reviews' }),
+])
+const content = computed(() => data.value?.content)
 
 const recentGigDate = dutchShortDate
 
-type UpcomingShow = { title: string, startsAt: string, endsAt: string | null, location: string | null }
-// Same request (and cache key) as the agenda page: upcoming public shows are the
-// strongest proof that NightLight is booked, so the home page shows the next few.
-const { data: agendaData } = await useFetch<{ gigs: UpcomingShow[] }>('/api/public/agenda', { key: 'public-agenda' })
 const upcomingShows = computed(() => agendaData.value?.gigs.slice(0, 3) ?? [])
 
 function recentGigLocation(gig: RecentGig) {
@@ -34,20 +37,21 @@ function recentGigLocation(gig: RecentGig) {
   return [gig.venue === gig.title ? null : gig.venue, gig.city].filter(Boolean).join(' · ')
 }
 
+// Stock fallbacks are self-hosted (public/images/home) as AVIF/WebP, see scripts/generate-home-images.mjs.
 const heroFallback = {
-  url: 'https://images.unsplash.com/photo-1763630055101-2f6d6305dc38?auto=format&fit=crop&w=2200&q=85',
+  url: '/images/home/hero',
   alt: 'DJ achter de booth met dansend publiek',
 }
 const crowdFallback = {
-  url: 'https://images.unsplash.com/photo-1768054485751-bab2eda850b8?auto=format&fit=crop&w=1800&q=85',
+  url: '/images/home/crowd',
   alt: 'Publiek onder blauwe en paarse podiumlichten',
 }
 const weddingFallback = {
-  url: 'https://images.unsplash.com/photo-1769230383260-69026dbb3abf?auto=format&fit=crop&w=1600&q=85',
+  url: '/images/home/wedding',
   alt: 'Dansend bruidspaar tussen feestlichten en confetti',
 }
 const clubFallback = {
-  url: 'https://images.unsplash.com/photo-1774301810239-99502e33180e?auto=format&fit=crop&w=1600&q=85',
+  url: '/images/home/club',
   alt: 'DJ voor een volle dansvloer',
 }
 const fallbackVisuals = [crowdFallback, weddingFallback, clubFallback]
@@ -97,10 +101,20 @@ const serviceVisuals = computed(() => {
     : sources[next++ % sources.length] || clubFallback)
 })
 
-const heroImage = computed(() => responsiveImage(heroVisual.value.url, 1920))
+// `<picture>` parts for a visual: an AVIF source for the self-hosted fallbacks, and the
+// img attributes (WebP srcset + intrinsic size, or resized uploads) for everything else.
+function photo(url: string | null | undefined, fallbackWidth: 640 | 1280 | 1920) {
+  const own = staticPhoto(url)
+  if (own) return { avif: own.avifSrcset, img: { src: own.src, srcset: own.srcset, width: own.width, height: own.height } }
+  return { avif: undefined, img: responsiveImage(url, fallbackWidth) }
+}
 
-// Reviews the owner approved, for clients who allowed it. The section stays out when there are none.
-const { data: reviewData } = await useFetch<{ reviews: Array<{ rating: number, comment: string, author: string, createdAt: string }> }>('/api/public/reviews', { key: 'public-reviews' })
+const heroImage = computed(() => photo(heroVisual.value.url, 1920))
+const featureImage = computed(() => photo(featureVisual.value.url, 1920))
+const aboutImage = computed(() => photo(aboutVisual.value.url, 640))
+const serviceImages = computed(() => serviceVisuals.value.map(visual => photo(visual?.url, 640)))
+const serviceSizes = (index: number) => index === 0 ? '(max-width: 900px) 100vw, 45vw' : '(max-width: 700px) 100vw, 20vw'
+
 const reviewMonth = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'Europe/Amsterdam' })
 
 const showMediaLink = computed(() => Boolean(content.value?.gallery.some(image => image.url) || content.value?.showreelUrl))
@@ -128,14 +142,17 @@ useSeoMeta({
   description: () => content.value?.seoDescription,
   ogTitle: () => content.value?.seoTitle,
   ogDescription: () => content.value?.seoDescription,
-  ogImage: () => content.value?.seoImageUrl || content.value?.heroImageUrl || heroVisual.value.url,
+  ogImage: () => content.value?.seoImageUrl || content.value?.heroImageUrl || (staticPhoto(heroVisual.value.url) ? `${siteUrl}${photo(heroVisual.value.url, 1920).img.src}` : heroVisual.value.url),
 })
 </script>
 
 <template>
   <main v-if="content">
     <section class="hero">
-      <img class="hero-media" v-bind="heroImage" sizes="100vw" :alt="heroVisual.alt" fetchpriority="high">
+      <picture>
+        <source v-if="heroImage.avif" type="image/avif" :srcset="heroImage.avif" sizes="100vw">
+        <img class="hero-media" v-bind="heroImage.img" sizes="100vw" :alt="heroVisual.alt" fetchpriority="high">
+      </picture>
       <div class="hero-shade" aria-hidden="true" />
       <div class="hero-noise" aria-hidden="true" />
       <div class="hero-electric" aria-hidden="true" />
@@ -157,7 +174,10 @@ useSeoMeta({
         <p>{{ content.publicCopy.home.visualBody }}</p>
       </div>
       <figure>
-        <img v-bind="responsiveImage(featureVisual.url, 1920)" sizes="100vw" :alt="featureVisual.alt" loading="lazy">
+        <picture>
+          <source v-if="featureImage.avif" type="image/avif" :srcset="featureImage.avif" sizes="100vw">
+          <img v-bind="featureImage.img" sizes="100vw" :alt="featureVisual.alt" loading="lazy">
+        </picture>
         <figcaption>
           <span>01</span>
           <strong>{{ content.publicCopy.home.visualCaption }}</strong>
@@ -172,7 +192,10 @@ useSeoMeta({
         <NuxtLink to="/about">{{ content.publicCopy.home.aboutCta }} <Icon name="lucide:arrow-right" aria-hidden="true" /></NuxtLink>
       </div>
       <figure class="statement-visual">
-        <img v-bind="responsiveImage(aboutVisual.url, 640)" sizes="(max-width: 700px) 80vw, 34vw" :alt="aboutVisual.alt" loading="lazy">
+        <picture>
+          <source v-if="aboutImage.avif" type="image/avif" :srcset="aboutImage.avif" sizes="(max-width: 700px) 80vw, 34vw">
+          <img v-bind="aboutImage.img" sizes="(max-width: 700px) 80vw, 34vw" :alt="aboutVisual.alt" loading="lazy">
+        </picture>
         <figcaption>{{ content.publicCopy.home.aboutImageCaption }}</figcaption>
       </figure>
     </section>
@@ -186,7 +209,10 @@ useSeoMeta({
       <div class="services public-container">
         <article v-for="(service,index) in content.services" :key="service.title" class="service-story" :class="{ featured: index === 0 }">
           <div class="service-image">
-            <img v-bind="responsiveImage(serviceVisuals[index]?.url, 640)" :sizes="index === 0 ? '(max-width: 900px) 100vw, 45vw' : '(max-width: 700px) 100vw, 20vw'" :alt="serviceVisuals[index]?.alt || service.title" loading="lazy">
+            <picture>
+              <source v-if="serviceImages[index]?.avif" type="image/avif" :srcset="serviceImages[index]?.avif" :sizes="serviceSizes(index)">
+              <img v-bind="serviceImages[index]?.img" :sizes="serviceSizes(index)" :alt="serviceVisuals[index]?.alt || service.title" loading="lazy">
+            </picture>
           </div>
           <div class="service-copy">
             <span>{{ String(index + 1).padStart(2, '0') }}</span>
@@ -281,6 +307,7 @@ useSeoMeta({
 </template>
 
 <style scoped>
+picture{display:contents}
 .client-reviews{padding:3rem 0 7rem}.client-reviews h2{margin:.65rem 0 2rem;font-size:clamp(2rem,3.4vw,3.4rem);line-height:1;letter-spacing:-.04em}.client-review-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem;margin:0;padding:0;list-style:none}.client-review{display:grid;align-content:start;gap:.9rem;padding:1.5rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface-card)}.client-review-stars{color:var(--electric-soft);font-size:1.05rem;letter-spacing:.18em}.client-review blockquote{margin:0;color:#e4dfe9;font-size:1.05rem;line-height:1.6}.client-review-meta{margin:0;color:var(--text-subtle);font-size:.85rem}.client-review-meta strong{color:var(--text)}@media(max-width:700px){.client-reviews{padding:2rem 0 4.5rem}}
 .hero{position:relative;min-height:96svh;display:grid;align-items:end;padding:8rem 0 4.5rem;overflow:hidden;background:#08080b}.hero-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 42%}.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,7,9,.96) 0%,rgba(7,7,9,.74) 42%,rgba(7,7,9,.22) 76%,rgba(7,7,9,.48) 100%),linear-gradient(0deg,rgba(7,7,9,.88),transparent 45%)}.hero::before{content:"";position:absolute;z-index:1;inset:0;background:radial-gradient(circle at 78% 36%,rgba(120,72,255,.2),transparent 36%);pointer-events:none}.hero-noise{position:absolute;inset:0;opacity:.12;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E")}.hero-electric{position:absolute;z-index:1;top:4.3rem;left:-3rem;width:min(30rem,45vw);height:9rem;background:url("/brand/web/wordmark-arcs-960.webp") left center/contain no-repeat;opacity:.13;filter:drop-shadow(0 0 1.2rem rgba(157,92,255,.3));pointer-events:none}.hero-inner{position:relative;z-index:1;padding-bottom:clamp(1rem,4vh,4rem)}.hero h1{max-width:11ch;margin:.45rem 0 1.25rem;font-size:clamp(3.6rem,9vw,8rem);line-height:.86;letter-spacing:-.04em;text-wrap:balance}.hero-copy{max-width:40rem;margin:0;color:#c1bbc6;font-size:clamp(1rem,1.45vw,1.2rem);line-height:1.58;text-shadow:0 1px 1.5rem rgba(0,0,0,.75)}.hero-actions{display:flex;gap:.65rem;margin-top:2rem}.hero-caption{position:absolute;z-index:1;right:clamp(1rem,4vw,3.5rem);bottom:4.8rem;margin:0;max-width:16rem;color:var(--text-subtle);font-size:.72rem;line-height:1.5;text-align:right;text-transform:uppercase;letter-spacing:.12em}.scroll-cue{position:absolute;z-index:1;right:clamp(1rem,4vw,3.5rem);bottom:2rem;color:var(--text-subtle);font-size:.75rem;letter-spacing:.12em;text-transform:uppercase}
 

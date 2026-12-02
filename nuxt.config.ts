@@ -18,10 +18,24 @@ export default defineNuxtConfig({
     // served them uncompressed (~325 KB extra per first visit).
     compressPublicAssets: true,
   },
+  hooks: {
+    // The public site never opens the back office, so its pages must not hint the
+    // browser to fetch admin chunks and their CSS (AdminNav, OfflineNotice, ...).
+    'build:manifest': (manifest) => {
+      for (const [key, entry] of Object.entries(manifest)) {
+        if (/admin|offline-?notice|settings-access/i.test(`${key} ${entry.src ?? ''} ${entry.name ?? ''}`)) {
+          entry.prefetch = false
+          entry.preload = false
+        }
+      }
+    },
+  },
   routeRules: {
     // Fonts and brand images are not content-hashed, so a month rather than "immutable".
     '/fonts/**': { headers: { 'cache-control': 'public, max-age=2592000' } },
     '/brand/**': { headers: { 'cache-control': 'public, max-age=2592000' } },
+    // Self-hosted fallback photos (AVIF/WebP renditions); not content-hashed, so a new photo gets a new name.
+    '/images/home/**': { headers: { 'cache-control': 'public, max-age=2592000' } },
     // The admin service worker lives at the root but controls only /admin; it
     // must always be revalidated so updates roll out.
     '/admin-sw.js': { headers: { 'cache-control': 'no-cache', 'service-worker-allowed': '/admin' } },

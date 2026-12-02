@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { absoluteUrl } from '~~/shared/seo'
-const { data } = await useSiteContent()
-const { data: landingNavigation } = await useFetch<{ pages: Array<{ slug: string, label: string }> }>('/api/public/landing-pages/navigation', {
-  key: 'landing-navigation',
-})
+// Requested together: the page below only starts rendering once the layout is done.
+const [{ data }, { data: landingNavigation }] = await Promise.all([
+  useSiteContent(),
+  useFetch<{ pages: Array<{ slug: string, label: string }> }>('/api/public/landing-pages/navigation', {
+    key: 'landing-navigation',
+  }),
+])
 const route = useRoute()
 
 // Canonical address and share defaults for every public page. Pages that call useSeoMeta

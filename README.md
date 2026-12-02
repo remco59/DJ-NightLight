@@ -37,6 +37,21 @@ AI-generated copy or decision-making is deliberately **out of scope for the init
 
 The production application is intended to run on the existing Unraid server. A separate staging environment will be used before production deployments.
 
+## Which Compose file to use
+
+| Where | File | Command |
+| --- | --- | --- |
+| Local development | `docker-compose.yml` | `docker compose up --build` |
+| Unraid (staging and production) | `docker-compose.unraid.yml` | `docker compose --env-file <env file> -f docker-compose.unraid.yml up -d --build` |
+
+Both files attach `web` to the external Nginx Proxy Manager network (`proxynet`, or whatever `PROXY_NETWORK` says), because NPM forwards to `nightlight-web-1:3000`. Recreating the stack from a file without that network gives a 502, so always use `docker-compose.unraid.yml` on the server. The network must exist before either file starts; on a machine without Nginx Proxy Manager, create it once:
+
+```bash
+docker network create proxynet
+```
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the server setup.
+
 ## Documentation
 
 The full product, architecture and implementation plan is in:
