@@ -9,7 +9,7 @@ import { VIDEO_ASPECT_KEYS, type VideoAspect } from '../../shared/video-project'
  * Calls the admin API on behalf of the token holder. The MCP tools never touch the database themselves:
  * every action goes through the same routes (validation, roles, audit log, calendar sync) the admin panel uses.
  */
-export type ApiCall = (method: 'GET' | 'POST' | 'PUT', path: string, options?: { query?: Record<string, unknown>, body?: unknown }) => Promise<any>
+export type ApiCall = (method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, options?: { query?: Record<string, unknown>, body?: unknown }) => Promise<any>
 
 type ToolResult = { content: { type: 'text', text: string }[], isError?: boolean }
 
@@ -90,7 +90,7 @@ function listLimit(limit: number | undefined, items: unknown[]) {
 
 export function createMcpServer(api: ApiCall, options: { scope: ApiTokenScope, onWrite?: (tool: string) => Promise<void> | void }) {
   const server = new McpServer({ name: 'dj-nightlight', version: '1.0.0' }, {
-    instructions: 'Tools for the DJ NightLight back-office: gigs, clients, venues and video projects. '
+    instructions: 'Tools for the DJ NightLight back-office: gigs, availability, clients, venues, quotes (drafts), reviews, media, social concepts, website copy and video projects. '
       + 'Look up ids with list_* first. Dates are ISO 8601. Nothing can be deleted through this server. '
       + (options.scope === 'read' ? 'This token is read-only: write tools are not available.' : 'Changing a gig never emails the client unless notifyClient is true.'),
   })
@@ -229,6 +229,164 @@ export function createMcpServer(api: ApiCall, options: { scope: ApiTokenScope, o
     const merged = { ...pick(current, ['name', ...VENUE_TEXT_KEYS]), ...definedOnly(changes) }
     const { venue } = await api('PUT', `/api/admin/venues/${id}`, { body: textBody(merged, VENUE_TEXT_KEYS) })
     return { venue }
+  })
+
+  // ---- Availability & gig extras ----------------------------------------------------------------
+  read('check_availability', 'Find leads and booked gigs that overlap a time slot, to check for a double booking before creating or moving a gig. An empty list means free.', {
+    startsAt: isoDate,
+    endsAt: isoDate.optional(),
+    loadInAt: isoDate.optional(),
+    excludeGigId: uuid.optional().describe('Ignore this gig, e.g. the one you are moving'),
+  }, async ({ excludeGigId, ...times }) => {
+    const { conflicts } = await api('GET', '/api/admin/gigs/conflicts', { query: { ...definedOnly(times), excludeId: excludeGigId } })
+    return { free: conflicts.length === 0, conflicts }
+  })
+
+  read('list_calendar', 'All gigs (any status) overlapping a period, sorted by start. Good for "what do I have in March?".', {
+    start: isoDate,
+    end: isoDate,
+  }, async ({ start, end }) => {
+    const { events } = await api('GET', '/api/admin/calendar/events', { query: { start, end } })
+    return { events }
+  })
+
+  write('duplicate_gig', 'Copy a gig (client, venue, times, fee, contacts, run-of-show) as a new private lead, e.g. for a repeat client or a yearly event. Adjust dates with update_gig afterwards.', { id: uuid }, async ({ id }) => {
+    const { gig } = await api('POST', `/api/admin/gigs/${id}/duplicate`)
+    return { gig }
+  })
+
+  read('get_gig_client_input', 'What the client filled in for a gig: the client-portal questionnaire (music wishes, details) and the booking form.', { id: uuid }, async ({ id }) => {
+    const [portal, bookingForm] = await Promise.all([
+      api('GET', `/api/admin/gigs/${id}/portal-submission`),
+      api('GET', `/api/admin/gigs/${id}/booking-form`),
+    ])
+    return {
+      portal: { status: portal.status, enabled: portal.enabled, fields: portal.fields, submission: portal.submission, wishes: portal.wishes },
+      bookingForm: { enabled: bookingForm.enabled, templateKey: bookingForm.templateKey, fields: bookingForm.fields },
+    }
+  })
+
+  read('list_gig_emails', 'Emails of a gig: planned, sent and failed (template, recipient, status, times). Read-only: sending stays in the admin panel.', { id: uuid }, async ({ id }) => {
+    const { client, jobs, providerConfigured } = await api('GET', `/api/admin/gigs/${id}/emails`)
+    return {
+      providerConfigured,
+      client,
+      emails: jobs.map((job: any) => ({
+        id: job.id, templateKey: job.templateKey, recipient: job.recipient, status: job.status, runAt: job.runAt,
+        sentAt: job.sentAt, lastError: job.lastError, manual: job.manual, subject: job.subjectOverride,
+      })),
+    }
+  })
+
+  read('get_dashboard', 'Back-office overview: counts, upcoming gigs, items needing attention, this week, booked revenue per month and system warnings.', {}, async () => {
+    const { calendarGigs: _calendar, ...dashboard } = await api('GET', '/api/admin/dashboard')
+    return dashboard
+  })
+
+  // ---- Quotes -----------------------------------------------------------------------------------
+  write('create_quote_draft', 'Start a draft quote for a gig (one line for the gig fee, default VAT and terms). The gig needs a client and no open quote. Editing and sending the quote happen in the admin panel.', { gigId: uuid }, async ({ gigId }) => {
+    const { quote } = await api('POST', `/api/admin/gigs/${gigId}/quote`)
+    return { quote }
+  })
+
+  read('get_quote', 'Get a quote with its lines and totals.', { id: uuid }, async ({ id }) => api('GET', `/api/admin/quotes/${id}`))
+
+  // ---- Reviews ----------------------------------------------------------------------------------
+  read('list_reviews', 'Client reviews (rating, comment, consent, published) with the average rating.', {
+    limit: z.number().int().min(1).max(500).optional(),
+  }, async ({ limit }) => {
+    const { reviews, average } = await api('GET', '/api/admin/reviews')
+    return { average, ...listLimit(limit, reviews) }
+  })
+
+  write('set_review_published', 'Show a review on the website or hide it again. Only reviews with the client\'s consent and text can be shown.', {
+    id: uuid,
+    published: z.boolean(),
+  }, async ({ id, published }) => api('PATCH', `/api/admin/reviews/${id}`, { body: { published } }))
+
+  // ---- Media ------------------------------------------------------------------------------------
+  read('list_media', 'Search the media library (photos, videos, audio) by text or tag, e.g. to pick footage for a video project.', {
+    search: z.string().optional(),
+    tag: z.string().optional(),
+    kind: z.enum(['all', 'image', 'video', 'audio']).optional().describe('Default all'),
+    limit: z.number().int().min(1).max(200).optional(),
+  }, async ({ search, tag, kind, limit }) => {
+    const { assets, collections } = await api('GET', '/api/admin/media', { query: definedOnly({ q: search, tag, kind: kind ?? 'all' }) })
+    return { collections, ...listLimit(limit, assets) }
+  })
+
+  read('browse_media_folder', 'List one folder of the server media folder (files not yet in the library).', {
+    path: z.string().max(1000).optional().describe('Folder path from a previous listing; empty for the root'),
+    kind: z.enum(['all', 'image']).optional(),
+  }, async (args) => api('GET', '/api/admin/media/library/browse', { query: definedOnly(args) }))
+
+  // ---- Social -----------------------------------------------------------------------------------
+  read('list_post_exports', 'Recent post-generator exports (images) that can be attached to a social post.', {
+    limit: z.number().int().min(1).max(100).optional().describe('Default 20'),
+  }, async ({ limit }) => {
+    const { posts } = await api('GET', '/api/admin/post-generator')
+    return listLimit(limit ?? 20, posts)
+  })
+
+  read('list_social_posts', 'Social posts by tab (queue = concepts and planned, history, failed) or by period.', {
+    tab: z.enum(['queue', 'history', 'failed']).optional(),
+    start: isoDate.optional(),
+    end: isoDate.optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+  }, async (args) => {
+    const { posts, account } = await api('GET', '/api/admin/social/posts', { query: definedOnly(args) })
+    return { account, posts }
+  })
+
+  write('create_social_draft', 'Save an Instagram/Facebook post as a concept (never published or scheduled from here; a person does that in the admin panel). Attach post exports (list_post_exports) or a finished video render (list_video_renders).', {
+    kind: z.enum(['image', 'carousel', 'reel', 'story']).optional().describe('Default image'),
+    generatedPostIds: z.array(uuid).max(10).optional().describe('One export for image/story, 2-10 for a carousel'),
+    videoRenderJobId: uuid.optional().describe('Completed render for a reel or video story'),
+    caption: z.string().max(10_000).optional(),
+    altText: z.string().max(2000).optional(),
+    platforms: z.array(z.enum(['instagram', 'facebook'])).min(1).max(2).optional().describe('Default instagram'),
+  }, async (args) => {
+    const { posts } = await api('POST', '/api/admin/social/posts', { body: { ...definedOnly(args), mode: 'draft' } })
+    return { posts }
+  })
+
+  // ---- Website copy -----------------------------------------------------------------------------
+  read('get_site_content', 'The homepage text and settings (hero, about, agenda, booking, contact, SEO, services, gallery, public copy).', {}, async () => {
+    const { content } = await api('GET', '/api/admin/content')
+    return { content }
+  })
+
+  write('update_site_content', 'Change homepage fields; fields you leave out stay as they are. Arrays (services, gallery) and publicCopy are replaced as a whole, so start from get_site_content. Changes are live on the website right away.', {
+    changes: z.record(z.string(), z.unknown()).describe('Top-level fields to change, e.g. { "heroTitle": "..." }'),
+  }, async ({ changes }) => {
+    const { content: current } = await api('GET', '/api/admin/content')
+    const { content } = await api('PUT', '/api/admin/content', { body: { ...current, ...changes } })
+    return { content }
+  })
+
+  read('list_landing_pages', 'Website landing pages (slug, title, published).', {}, async () => {
+    const { pages } = await api('GET', '/api/admin/landing-pages')
+    return { pages: pages.map((p: any) => ({ id: p.id, slug: p.slug, navLabel: p.navLabel, title: p.title, published: p.published, showInNavigation: p.showInNavigation })) }
+  })
+
+  read('get_landing_page', 'Get a landing page with all its text and sections.', { id: uuid }, async ({ id }) => api('GET', `/api/admin/landing-pages/${id}`))
+
+  write('update_landing_page', 'Edit the text of a landing page; fields you leave out stay as they are. Slug, publishing and navigation are not changed from here. Changes are live right away if the page is published.', {
+    id: uuid,
+    navLabel: z.string().min(1).max(120).optional(),
+    eyebrow: z.string().min(1).max(160).optional(),
+    title: z.string().min(1).max(300).optional(),
+    intro: z.string().min(1).max(3000).optional(),
+    body: z.string().min(1).max(12000).optional(),
+    ctaLabel: z.string().min(1).max(120).optional(),
+    seoTitle: z.string().min(1).max(180).optional(),
+    seoDescription: z.string().min(1).max(320).optional(),
+    sections: z.unknown().optional().describe('Complete sections document from get_landing_page, edited'),
+  }, async ({ id, ...changes }) => {
+    const { page: current } = await api('GET', `/api/admin/landing-pages/${id}`)
+    const { id: _id, createdAt: _c, updatedAt: _u, ...fields } = current
+    const { page } = await api('PUT', `/api/admin/landing-pages/${id}`, { body: { ...fields, ...definedOnly(changes) } })
+    return { page }
   })
 
   // ---- Video projects ---------------------------------------------------------------------------

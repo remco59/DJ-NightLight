@@ -23,6 +23,10 @@ const bodySchema = z.object({
 export default defineEventHandler(async (event) => {
   const user = await requireStaff(event, ['owner', 'manager', 'content_editor'])
   const body = bodySchema.parse(await readBody(event))
+  // AI agents (API tokens) may only prepare concepts; publishing and scheduling stay with a person.
+  if ((event.context as { apiToken?: unknown }).apiToken && body.mode !== 'draft') {
+    throw createError({ statusCode: 403, statusMessage: 'Een API-token kan alleen concepten opslaan' })
+  }
 
   try {
     const posts = await publishSocialPost({
