@@ -71,6 +71,9 @@
   },
   "overrides": {
     "simple-git": "^4.0.2",
-    "zod": "$zod"
+    "zod": "$zod",
+    "cross-spawn": "^7.1.2",
+    "tar": "^8.0.5",
+    "ws": "^8.23.1"
   }
 }
