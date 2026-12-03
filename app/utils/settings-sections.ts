@@ -2,7 +2,8 @@ import type { StaffRole } from '~~/shared/auth'
 
 // The structure of Instellingen: one list drives the sidebar, the mobile picker,
 // the role guard and the redirects from the old URLs.
-export type SettingsSection = { label: string, to: string, icon: string, roles: readonly StaffRole[] }
+// `hidden` sections are detail pages: reachable by link (and guarded like the rest) but not listed in the navigation.
+export type SettingsSection = { label: string, to: string, icon: string, roles: readonly StaffRole[], hidden?: boolean }
 export type SettingsGroup = { label: string, sections: SettingsSection[] }
 
 const owner: readonly StaffRole[] = ['owner']
@@ -22,11 +23,11 @@ export const settingsGroups: SettingsGroup[] = [
     { label: 'Klantportaal', to: '/admin/settings/client-portal', icon: 'lucide:image', roles: owner },
   ] },
   { label: 'Koppelingen', sections: [
-    { label: 'Overzicht', to: '/admin/settings/integrations', icon: 'lucide:link-2', roles: owner },
-    { label: 'Betalingen (Stripe)', to: '/admin/settings/stripe', icon: 'lucide:credit-card', roles: owner },
-    { label: 'E-mail (Resend)', to: '/admin/settings/resend', icon: 'lucide:send', roles: owner },
-    { label: 'Google Agenda', to: '/admin/settings/google-calendar', icon: 'lucide:calendar-days', roles: owner },
-    { label: 'Instagram', to: '/admin/settings/instagram', icon: 'lucide:instagram', roles: owner },
+    { label: 'Koppelingen', to: '/admin/settings/integrations', icon: 'lucide:link-2', roles: owner },
+    { label: 'Betalingen (Stripe)', to: '/admin/settings/stripe', icon: 'lucide:credit-card', roles: owner, hidden: true },
+    { label: 'E-mail (Resend)', to: '/admin/settings/resend', icon: 'lucide:send', roles: owner, hidden: true },
+    { label: 'Google Agenda', to: '/admin/settings/google-calendar', icon: 'lucide:calendar-days', roles: owner, hidden: true },
+    { label: 'Instagram', to: '/admin/settings/instagram', icon: 'lucide:instagram', roles: owner, hidden: true },
   ] },
   { label: 'Team', sections: [
     { label: 'Gebruikers', to: '/admin/settings/users', icon: 'lucide:user-cog', roles: owner },
@@ -35,8 +36,8 @@ export const settingsGroups: SettingsGroup[] = [
   ] },
   { label: 'Systeem', sections: [
     { label: 'Status', to: '/admin/settings/system', icon: 'lucide:activity', roles: owner },
-    { label: 'Video-rendering', to: '/admin/settings/rendering', icon: 'lucide:clapperboard', roles: owner },
-    { label: 'Software-updates', to: '/admin/settings/updates', icon: 'lucide:download', roles: owner },
+    { label: 'Video-rendering', to: '/admin/settings/rendering', icon: 'lucide:clapperboard', roles: owner, hidden: true },
+    { label: 'Software-updates', to: '/admin/settings/updates', icon: 'lucide:download', roles: owner, hidden: true },
   ] },
 ]
 
@@ -45,6 +46,10 @@ export function settingsGroupsFor(role: StaffRole | undefined): SettingsGroup[] 
   return settingsGroups
     .map(group => ({ ...group, sections: group.sections.filter(section => section.roles.includes(role)) }))
     .filter(group => group.sections.length)
+}
+
+export function visibleSections(group: SettingsGroup) {
+  return group.sections.filter(section => !section.hidden)
 }
 
 export function settingsSectionAllowed(role: StaffRole | undefined, path: string) {

@@ -432,6 +432,11 @@ const serverFacts = computed(() => {
       </div>
       <span class="pill" :class="data?.backup ? 'ok' : 'idle'"><span class="dot" aria-hidden="true" />{{ data?.backup ? 'Back-up aanwezig' : 'Geen back-upmap' }}</span>
     </section>
+
+    <div class="section-head">
+      <h3>Software-updates</h3>
+      <NuxtLink to="/admin/settings/updates">Updates beheren <Icon name="lucide:chevron-right" aria-hidden="true" /></NuxtLink>
+    </div>
   </div>
 </template>
 
