@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   addMonths,
+  buildAttention,
   buildRevenueSeries,
   compareAttention,
   countdownLabel,
   daysBetween,
   gigUrgency,
+  greeting,
   monthGrid,
   monthKey,
   revenueTrend,
@@ -91,5 +93,61 @@ describe('compareAttention', () => {
       { id: 'warn-early', urgency: 'warn' as const, meta: '2026-10-25' },
     ]
     expect([...rows].sort(compareAttention).map(row => row.id)).toEqual(['danger-early', 'danger-late', 'warn-early', 'warn-late', 'lead', 'normal'])
+  })
+})
+
+describe('buildAttention', () => {
+  const invoice = (id: string, due: string) => ({
+    id: `invoice-${id}`, kind: 'invoice' as const, title: `Gig ${id}`, description: 'Factuur is over de vervaldatum', meta: due,
+    metaLabel: 'Vervallen', dueLabel: '3 dagen te laat', urgency: 'danger' as const, href: `/admin/invoices/${id}`,
+  })
+  const contract = { id: 'contract-1', kind: 'contract' as const, title: 'VC Sneek', description: 'Contract nog niet ondertekend', meta: '2026-12-09', metaLabel: 'Gig', dueLabel: 'over 7 dagen', urgency: 'danger' as const, href: '/admin/gigs/1' }
+  const lead = { id: 'lead-1', kind: 'lead' as const, title: 'Carnaval', description: 'Nieuw', meta: '2026-12-01', metaLabel: 'Aan de beurt', dueLabel: null, urgency: 'warn' as const, href: '/admin/gigs/2' }
+  const calm = { issues: 0, warnings: [] }
+
+  it('keeps a single overdue invoice as its own row', () => {
+    const rows = buildAttention({ attention: [invoice('a', '2026-11-20')], overdueInvoices: 1, overdueAmountCents: 30_000, system: calm })
+    expect(rows.map(row => row.id)).toEqual(['invoice-a'])
+  })
+
+  it('groups several overdue invoices into one row with the total', () => {
+    const rows = buildAttention({
+      attention: [invoice('a', '2026-11-20'), invoice('b', '2026-11-25'), contract, lead],
+      overdueInvoices: 4,
+      overdueAmountCents: 67_900,
+      system: calm,
+    })
+    const group = rows.find(row => row.id === 'invoice-group')!
+    expect(group.title).toBe('4 openstaande facturen')
+    expect(group.description).toContain('679')
+    expect(group.href).toBe('/admin/invoices')
+    expect(group.meta).toBe('2026-11-20')
+    expect(rows.filter(row => row.kind === 'invoice')).toHaveLength(1)
+    expect(rows).toHaveLength(3)
+  })
+
+  it('sorts by urgency and turns setup warnings and system failures into rows', () => {
+    const rows = buildAttention({
+      attention: [lead, contract],
+      overdueInvoices: 0,
+      overdueAmountCents: 0,
+      system: { issues: 2, warnings: [{ label: 'Stripe is niet gekoppeld.', to: '/admin/settings/stripe' }] },
+    })
+    expect(rows.map(row => row.id)).toEqual(['contract-1', 'system-issues', 'lead-1', 'setup-0'])
+    expect(rows[1]).toMatchObject({ kind: 'system', title: '2 systeemproblemen', urgency: 'danger', href: '/admin/settings/system' })
+    expect(rows[3]).toMatchObject({ kind: 'setup', urgency: 'warn', href: '/admin/settings/stripe' })
+  })
+
+  it('is empty when nothing needs doing', () => {
+    expect(buildAttention({ attention: [], overdueInvoices: 0, overdueAmountCents: 0, system: calm })).toEqual([])
+  })
+})
+
+describe('greeting', () => {
+  it('follows the Amsterdam clock', () => {
+    expect(greeting(new Date('2026-12-02T06:30:00Z'))).toBe('Goedemorgen') // 07:30
+    expect(greeting(new Date('2026-12-02T13:00:00Z'))).toBe('Goedemiddag') // 14:00
+    expect(greeting(new Date('2026-12-02T19:00:00Z'))).toBe('Goedenavond') // 20:00
+    expect(greeting(new Date('2026-12-02T23:30:00Z'))).toBe('Goedenacht') // 00:30
   })
 })

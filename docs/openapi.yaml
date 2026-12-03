@@ -52,6 +52,8 @@ tags:
     description: Back office (ingelogde medewerkers)
   - name: admin/reviews
     description: Back office (ingelogde medewerkers)
+  - name: admin/search
+    description: Back office (ingelogde medewerkers)
   - name: admin/session
     description: Back office (ingelogde medewerkers)
   - name: admin/social
@@ -6433,6 +6435,26 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /api/admin/search:
+    get:
+      operationId: getAdminSearch
+      tags:
+        - admin/search
+      description: "Global back-office search: gigs, clients, venues and invoices that match the query. A DJ only finds their own gigs; a content editor has nothing to search; clients, venues and invoices are for owners and managers."
+      security:
+        - staffSession: []
+      x-roles: any signed-in staff member
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/admin/session/revoke-all:
     post:
       operationId: postAdminSessionRevokeAll
