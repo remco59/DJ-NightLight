@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { RevenueMonth, Urgency } from '~~/shared/dashboard'
-import type { PopoverGig } from '~~/shared/calendar'
+import type { Urgency } from '~~/shared/dashboard'
 
 definePageMeta({ layout: 'admin' })
 
@@ -47,23 +46,15 @@ type DashboardData = {
     urgency: Urgency
     href: string
   }>
-  week: {
-    gigs: number
-    bookedRevenueCents: number
-    invoicesDue: number
-    contractsOpen: number
-  }
   nextGigChecklist: {
     contractSigned: boolean
     questionnaireSubmitted: boolean
     invoice: InvoiceState | null
   } | null
   revenue: {
-    months: RevenueMonth[]
     previousMonthCents: number
     trendPercent: number | null
   }
-  calendarGigs: PopoverGig[]
   generatedAt: string
   system: {
     issues: number
@@ -84,24 +75,9 @@ const systemLabel = computed(() => systemState.value === 'problem'
   ? `${systemIssues.value} ${systemIssues.value === 1 ? 'systeemprobleem' : 'systeemproblemen'}`
   : systemState.value === 'warning' ? 'Instellingen nodig' : 'Alles actief')
 
-// Keep the numbers fresh without a manual button: refetch every minute while the tab is visible.
-const nowTick = ref(Date.now())
-const updatedLabel = computed(() => {
-  if (!data.value?.generatedAt) return ''
-  const minutes = Math.floor((nowTick.value - new Date(data.value.generatedAt).getTime()) / 60_000)
-  if (minutes < 1) return 'Zojuist bijgewerkt'
-  return `Bijgewerkt ${minutes} min geleden`
-})
-const updatedShort = computed(() => {
-  if (!data.value?.generatedAt) return ''
-  const minutes = Math.floor((nowTick.value - new Date(data.value.generatedAt).getTime()) / 60_000)
-  return minutes < 1 ? 'Zojuist' : `${minutes} min geleden`
-})
-// On a phone the revenue chart is a collapsed preview; desktop always shows it.
-const chartOpen = ref(false)
+// Keep the numbers fresh without a manual button: refetch when the tab becomes visible again or every minute.
 let timer: ReturnType<typeof setInterval> | undefined
 function refreshIfVisible() {
-  nowTick.value = Date.now()
   if (document.visibilityState === 'visible' && Date.now() - new Date(data.value?.generatedAt ?? 0).getTime() > 60_000) {
     void refresh()
   }
@@ -117,22 +93,6 @@ onBeforeUnmount(() => {
 
 const attentionHidden = computed(() => Math.max(0, (data.value?.summary.attention ?? 0) - (data.value?.attention.length ?? 0)))
 const overdueCount = computed(() => data.value?.summary.overdueInvoices ?? 0)
-
-const weekRows = computed(() => {
-  const week = data.value?.week
-  if (!week) return []
-  return [
-    week.gigs > 0 && { key: 'gigs', icon: 'lucide:calendar-days', to: '/admin/calendar', label: `${week.gigs} ${week.gigs === 1 ? 'gig' : 'gigs'}`, tone: '' },
-    week.bookedRevenueCents > 0 && { key: 'revenue', icon: 'lucide:chart-no-axes-combined', to: '/admin/calendar', label: `${formatCurrency(week.bookedRevenueCents)} geboekt`, tone: 'cyan' },
-    week.invoicesDue > 0 && { key: 'invoices', icon: 'lucide:file-text', to: '/admin/invoices', label: `${week.invoicesDue} ${week.invoicesDue === 1 ? 'factuur' : 'facturen'} te betalen`, tone: 'cyan' },
-    week.contractsOpen > 0 && { key: 'contracts', icon: 'lucide:file-signature', to: '#attention', label: `${week.contractsOpen} ${week.contractsOpen === 1 ? 'contract' : 'contracten'} open`, tone: '' },
-  ].filter((row): row is { key: string, icon: string, to: string, label: string, tone: string } => Boolean(row))
-})
-
-// Phone: the week rows collapse into one line, "Deze week · 5 contracten open".
-const weekStrip = computed(() => weekRows.value.length
-  ? { to: weekRows.value[0]!.to, label: weekRows.value.map(row => row.label).join(' · ') }
-  : null)
 
 const trendLabel = computed(() => {
   const trend = data.value?.revenue.trendPercent
@@ -232,11 +192,6 @@ useSeoMeta({
           <span class="label-long">{{ systemLabel }}</span>
           <span class="label-short" :aria-label="systemLabel">{{ systemShort }}</span>
         </NuxtLink>
-        <button type="button" class="secondary refresh" :aria-label="`Vernieuwen. ${updatedLabel}`" :title="updatedLabel" @click="() => refresh()">
-          <Icon name="lucide:refresh-cw" :class="{ spinning: status === 'pending' }" aria-hidden="true" />
-          <span class="refresh-label label-long">{{ updatedLabel || 'Vernieuwen' }}</span>
-          <span class="refresh-label label-short" aria-hidden="true">{{ updatedShort || 'Vernieuwen' }}</span>
-        </button>
         <NuxtLink v-if="canManageGigs" to="/admin/gigs?new=1" class="with-icon primary">
           <Icon name="lucide:plus" aria-hidden="true" />
           Nieuwe gig
@@ -314,12 +269,6 @@ useSeoMeta({
         </NuxtLink>
       </section>
 
-      <NuxtLink v-if="weekStrip" :to="weekStrip.to" class="week-strip">
-        <span>Deze week</span>
-        <strong class="truncate">{{ weekStrip.label }}</strong>
-        <Icon name="lucide:arrow-right" aria-hidden="true" />
-      </NuxtLink>
-
       <section class="dashboard-grid">
         <div id="attention" class="panel attention-panel">
           <div class="panel-heading">
@@ -373,33 +322,9 @@ useSeoMeta({
             </NuxtLink>
           </div>
         </div>
-
-        <aside class="panel week-panel">
-          <div class="panel-heading">
-            <div class="heading-title">
-              <span class="heading-icon"><Icon name="lucide:chart-no-axes-combined" /></span>
-              <h2>Deze week</h2>
-            </div>
-          </div>
-          <div v-if="weekRows.length" class="week-list">
-            <NuxtLink v-for="row in weekRows" :key="row.key" :to="row.to" class="week-row">
-              <span class="week-icon" :class="row.tone"><Icon :name="row.icon" /></span>
-              <strong>{{ row.label }}</strong>
-              <Icon name="lucide:chevron-right" />
-            </NuxtLink>
-          </div>
-          <div v-else class="empty compact calm">
-            <Icon name="lucide:moon-star" />
-            <div>
-              <strong>Rustige week</strong>
-              <span v-if="nextGig">Eerstvolgende gig: {{ weekday(nextGig.startsAt) }} {{ dayOfMonth(nextGig.startsAt) }} {{ shortMonth(nextGig.startsAt) }}, {{ nextGig.title }}.</span>
-              <span v-else>Er staat niets gepland.</span>
-            </div>
-          </div>
-        </aside>
       </section>
 
-      <section class="dashboard-grid lower">
+      <section class="dashboard-grid">
         <div class="panel upcoming-panel">
           <div class="panel-heading">
             <div class="heading-title">
@@ -452,33 +377,6 @@ useSeoMeta({
             </NuxtLink>
           </div>
         </div>
-
-        <aside class="panel calendar-panel">
-          <div class="panel-heading">
-            <div class="heading-title">
-              <span class="heading-icon"><Icon name="lucide:calendar-range" /></span>
-              <h2>Agenda</h2>
-            </div>
-          </div>
-          <AdminMiniCalendar :gigs="data?.calendarGigs ?? []" />
-        </aside>
-      </section>
-
-      <section class="panel chart-panel">
-        <div class="panel-heading">
-          <div class="heading-title">
-            <span class="heading-icon"><Icon name="lucide:chart-column" /></span>
-            <h2>Omzet per maand</h2>
-          </div>
-          <span class="panel-note">Geboekte gigs, 5 maanden terug en 6 vooruit</span>
-          <button type="button" class="chart-toggle" :aria-expanded="chartOpen" aria-controls="revenue-chart" @click="chartOpen = !chartOpen">
-            {{ chartOpen ? 'Verberg' : 'Toon' }}
-            <Icon :name="chartOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'" aria-hidden="true" />
-          </button>
-        </div>
-        <div id="revenue-chart" class="chart-body" :class="{ open: chartOpen }">
-          <AdminRevenueChart :months="data?.revenue.months ?? []" />
-        </div>
       </section>
     </template>
   </div>
@@ -493,11 +391,6 @@ useSeoMeta({
 .actions a,.actions button { min-height:42px; border-radius:.72rem; padding:.68rem .9rem; text-decoration:none; font-weight:700; font-size:.82rem; }
 .primary { background:var(--button-primary-bg); color:var(--button-primary-fg); }
 .secondary { border:1px solid #2f2b35; background:#0d0b10; color:#d0c9d8; cursor:pointer; }
-.refresh { display:inline-flex; align-items:center; gap:.45rem; font-weight:600; color:#9a93a6; }
-.refresh :deep(svg) { width:1rem; height:1rem; }
-.refresh .spinning { animation:spin 1s linear infinite; }
-@keyframes spin { to { transform:rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .refresh .spinning { animation:none; } }
 .with-icon { display:inline-flex; align-items:center; gap:.45rem; }
 .with-icon :deep(svg) { width:1rem; height:1rem; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
@@ -543,8 +436,7 @@ useSeoMeta({
 .summary-empty { margin-top:1rem; color:var(--text-subtle); font-size:.8rem; }
 .truncate { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-.dashboard-grid { display:grid; grid-template-columns:minmax(0,2.15fr) minmax(300px,.85fr); gap:.85rem; margin-top:.85rem; }
-.dashboard-grid.lower { grid-template-columns:minmax(0,2.15fr) minmax(300px,.85fr); align-items:start; }
+.dashboard-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:.85rem; margin-top:.85rem; }
 .panel { overflow:hidden; border:1px solid #292530; border-radius:.9rem; background:var(--surface-card); }
 .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:1rem; min-height:64px; padding:.85rem 1rem; border-bottom:1px solid #26212d; }
 .heading-title { display:flex; align-items:center; gap:.75rem; min-width:0; }
@@ -573,14 +465,6 @@ useSeoMeta({
 .attention-more { display:flex; align-items:center; min-height:2.75rem; padding:0 .6rem; color:#b45cff; font-size:.76rem; font-weight:800; text-decoration:none; }
 .row-chevron { width:1rem; height:1rem; color:#c3b5d4; }
 
-.week-list { padding:0 1rem; }
-.week-row { display:grid; grid-template-columns:38px minmax(0,1fr) 18px; align-items:center; gap:.7rem; min-height:57px; border-bottom:1px solid var(--border); color:inherit; text-decoration:none; }
-.week-row:last-child { border-bottom:0; }
-.week-row strong { font-size:.82rem; font-weight:750; }
-.week-icon { display:grid; place-items:center; width:32px; height:32px; color:#b45cff; }
-.week-icon.cyan { color:#62d6f7; }
-.week-icon :deep(svg) { width:1.1rem; height:1.1rem; }
-.week-row > :deep(svg) { width:.95rem; height:.95rem; color:#b7aacb; }
 
 .gig-table { padding:0 1rem .35rem; }
 .gig-table-head,.gig-row { display:grid; grid-template-columns:120px minmax(150px,1.3fr) minmax(170px,1fr) minmax(120px,.7fr) 76px 20px; gap:1rem; align-items:center; }
@@ -606,8 +490,7 @@ useSeoMeta({
 .chip.danger { background:#2a1218; color:#fb8a9a; }
 .chip.muted { background:#1a171f; color:#a59cad; }
 
-.chart-panel { margin-top:.85rem; }
-.chart-toggle,.week-strip,.mobile-chip,.label-short,.detail-short,.attention-due { display:none; }
+.mobile-chip,.label-short,.detail-short,.attention-due { display:none; }
 
 .empty { display:grid; gap:.3rem; padding:2rem 1.2rem; color:#aaa3b4; }
 .empty span { color:var(--text-subtle); }
@@ -618,7 +501,6 @@ useSeoMeta({
 
 @media (max-width: 1180px) {
   .summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .dashboard-grid,.dashboard-grid.lower { grid-template-columns:1fr; }
   .gig-table-head,.gig-row { grid-template-columns:110px minmax(140px,1fr) minmax(150px,.9fr) minmax(110px,.7fr) 70px 18px; }
 }
 @media (max-width: 780px) {
@@ -627,7 +509,7 @@ useSeoMeta({
   .page-header h1 { font-size:2.6rem; }
   .page-header p:last-child { font-size:.95rem; }
   .actions { width:100%; }
-  .actions .system-status,.actions .refresh { display:none; }
+  .actions .system-status { display:none; }
   .actions .primary { flex:1; justify-content:center; min-height:48px; font-size:.95rem; border-radius:.85rem; }
 
   .summary-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.55rem; }
@@ -655,13 +537,7 @@ useSeoMeta({
   .detail-short { display:inline; }
   .summary-card.kpi .summary-flag.danger { display:none; }
 
-  .week-strip { display:flex; align-items:center; gap:.5rem; min-height:44px; margin-top:.55rem; padding:0 .85rem; border:1px solid #292530; border-radius:.85rem; background:var(--surface-card); color:#a59cad; font-size:.88rem; text-decoration:none; }
-  .week-strip span { flex:0 0 auto; }
-  .week-strip span::after { content:' ·'; }
-  .week-strip strong { flex:1 1 auto; min-width:0; color:#e4deea; font-weight:700; }
-  .week-strip :deep(svg) { flex:0 0 auto; width:1rem; height:1rem; color:#b45cff; }
-  .week-panel { display:none; }
-  .dashboard-grid,.chart-panel { margin-top:.55rem; }
+  .dashboard-grid { margin-top:.55rem; }
 
   .panel-heading { min-height:56px; padding:.6rem .85rem; }
   .panel-heading h2 { font-size:1.05rem; }
@@ -692,11 +568,6 @@ useSeoMeta({
   .gig-detail.time :deep(:is(svg,.iconify)),.gig-detail.time > :deep(*:first-child:not(:last-child)) { display:none; }
   .mobile-chip { display:inline-block; grid-column:2 / 4; grid-row:2; justify-self:end; font-size:.75rem; padding:.18rem .55rem; }
   .gig-row > .row-chevron { grid-column:4; grid-row:1 / span 2; }
-  .calendar-panel { display:none; }
 
-  /* Revenue: collapsed preview on a phone. */
-  .chart-toggle { display:inline-flex; align-items:center; gap:.3rem; min-height:44px; padding:0 .4rem; border:0; background:none; color:#b45cff; font-size:.85rem; font-weight:800; cursor:pointer; }
-  .chart-toggle :deep(svg) { width:1rem; height:1rem; }
-  .chart-body:not(.open) { display:none; }
-}
+  }
 </style>

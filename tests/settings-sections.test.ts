@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firstSettingsPath, legacySettingsHashes, legacySettingsPaths, settingsGroups, settingsGroupsFor, settingsSectionAllowed } from '../app/utils/settings-sections'
+import { firstSettingsPath, legacySettingsHashes, legacySettingsPaths, settingsGroups, settingsGroupsFor, settingsSectionAllowed, visibleSections } from '../app/utils/settings-sections'
 
 const sections = settingsGroups.flatMap(group => group.sections)
 
@@ -37,5 +37,14 @@ describe('settings sections', () => {
   it('maps every old URL and anchor to a section that exists', () => {
     const paths = new Set(sections.map(section => section.to))
     for (const target of [...Object.values(legacySettingsPaths), ...Object.values(legacySettingsHashes)]) expect(paths.has(target), target).toBe(true)
+  })
+
+  it('lists detail pages in no navigation but still guards them', () => {
+    const listed = settingsGroupsFor('owner').flatMap(visibleSections).map(section => section.to)
+    expect(listed).not.toContain('/admin/settings/stripe')
+    expect(listed).toContain('/admin/settings/integrations')
+    expect(listed.length).toBeLessThanOrEqual(12)
+    expect(settingsSectionAllowed('owner', '/admin/settings/stripe')).toBe(true)
+    expect(settingsSectionAllowed('manager', '/admin/settings/stripe')).toBe(false)
   })
 })

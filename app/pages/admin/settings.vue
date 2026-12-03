@@ -8,7 +8,13 @@ const { user } = useUserSession()
 const groups = computed(() => settingsGroupsFor(user.value?.role as StaffRole | undefined))
 const current = computed(() => route.path.replace(/\/+$/, ''))
 const activeGroup = computed(() => groups.value.find(group => group.sections.some(section => section.to === current.value)) ?? groups.value[0])
-const sectionCount = computed(() => groups.value.reduce((total, group) => total + group.sections.length, 0))
+const sectionCount = computed(() => groups.value.reduce((total, group) => total + visibleSections(group).length, 0))
+const visibleInGroup = computed(() => activeGroup.value ? visibleSections(activeGroup.value) : [])
+// Detail pages (Stripe, Resend, …) are not in the navigation: offer a way back to their overview.
+const backLink = computed(() => {
+  const section = activeGroup.value?.sections.find(item => item.to === current.value)
+  return section?.hidden ? visibleInGroup.value[0] : undefined
+})
 
 // Phone: both rows scroll sideways, so keep the active item in view.
 const groupsNav = ref<HTMLElement>()
@@ -47,9 +53,9 @@ onMounted(centerActiveItems)
           >{{ group.label }}</NuxtLink>
         </nav>
 
-        <nav v-if="activeGroup && activeGroup.sections.length > 1" ref="sectionsNav" class="settings-sections" :aria-label="activeGroup.label">
+        <nav v-if="activeGroup && visibleInGroup.length > 1" ref="sectionsNav" class="settings-sections" :aria-label="activeGroup.label">
           <NuxtLink
-            v-for="section in activeGroup.sections"
+            v-for="section in visibleInGroup"
             :key="section.to"
             :to="section.to"
             :class="{ active: current === section.to }"
@@ -60,6 +66,11 @@ onMounted(centerActiveItems)
           </NuxtLink>
         </nav>
       </template>
+
+      <NuxtLink v-if="backLink" :to="backLink.to" class="settings-back">
+        <Icon name="lucide:arrow-left" aria-hidden="true" />
+        {{ backLink.label }}
+      </NuxtLink>
     </header>
 
     <div class="settings-content">
@@ -82,6 +93,9 @@ onMounted(centerActiveItems)
 .settings-sections a:hover{background:#17141c;color:#fff}
 .settings-sections a.active{background:#201b29;color:#fff}
 .settings-sections a:hover svg,.settings-sections a.active svg{color:#c7b5de}
+.settings-back{display:inline-flex;align-items:center;gap:.4rem;min-height:2.5rem;margin-top:.7rem;color:#b8b2c1;font-size:.84rem;text-decoration:none}
+.settings-back:hover{color:#fff}
+.settings-back svg{width:1rem;height:1rem}
 .settings-content{min-width:0}
 @media(max-width:700px){
   .settings-groups,.settings-sections{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 1.5rem),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 1.5rem),transparent)}
