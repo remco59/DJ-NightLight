@@ -89,8 +89,6 @@ onBeforeUnmount(() => {
 
 const attentionShown = computed(() => (data.value?.attention ?? []).slice(0, 3))
 const attentionHidden = computed(() => Math.max(0, (data.value?.summary.attention ?? 0) - attentionShown.value.length))
-// The next gig has its own card, so the list continues after it.
-const laterGigs = computed(() => (data.value?.upcoming ?? []).slice(1, 6))
 const overdueCount = computed(() => data.value?.summary.overdueInvoices ?? 0)
 
 const checklist = computed(() => {
@@ -147,18 +145,6 @@ function attentionIcon(kind: DashboardData['attention'][number]['kind']) {
   if (kind === 'invoice') return 'lucide:receipt-text'
   if (kind === 'contract') return 'lucide:file-signature'
   return 'lucide:user-round-plus'
-}
-
-function statusChip(gig: DashboardData['upcoming'][number]) {
-  if (!gig.contractSigned) return { label: 'Contract open', tone: gig.urgency === 'normal' ? 'muted' : gig.urgency }
-  return invoiceChip[gig.invoice] ?? { label: 'Getekend', tone: 'ok' }
-}
-
-const invoiceChip: Record<InvoiceState, { label: string, tone: string } | null> = {
-  none: null,
-  open: { label: 'Factuur open', tone: 'warn' },
-  overdue: { label: 'Factuur verlopen', tone: 'danger' },
-  paid: { label: 'Betaald', tone: 'ok' },
 }
 
 useSeoMeta({
@@ -300,51 +286,6 @@ useSeoMeta({
           </div>
         </div>
       </section>
-
-      <section class="dashboard-grid">
-        <div class="panel upcoming-panel">
-          <div class="panel-heading">
-            <div class="heading-title">
-              <span class="heading-icon"><Icon name="lucide:calendar-days" /></span>
-              <h2>Daarna</h2>
-            </div>
-            <NuxtLink to="/admin/calendar">Agenda <Icon name="lucide:arrow-right" /></NuxtLink>
-          </div>
-
-          <div v-if="!laterGigs.length" class="empty">
-            <strong>Verder niets gepland.</strong>
-          </div>
-
-          <div v-else class="gig-table">
-            <NuxtLink
-              v-for="gig in laterGigs"
-              :key="gig.id"
-              :to="`/admin/gigs/${gig.id}`"
-              class="gig-row"
-              :class="gig.urgency"
-            >
-              <div class="gig-date">
-                <span>{{ weekday(gig.startsAt) }}</span>
-                <strong>{{ dayOfMonth(gig.startsAt) }} {{ shortMonth(gig.startsAt) }}</strong>
-                <small v-if="gig.countdown">{{ gig.countdown }}</small>
-              </div>
-              <div class="gig-main">
-                <strong class="gig-title truncate">{{ gig.title }}</strong>
-                <span class="gig-detail truncate">{{ [gig.clientName, gig.venueName && gig.venueName !== gig.title ? gig.venueName : null].filter(Boolean).join(' · ') || 'Geen klant gekoppeld' }}</span>
-              </div>
-              <div class="chips">
-                <span class="chip" :class="gig.contractSigned ? 'ok' : gig.urgency === 'normal' ? 'muted' : gig.urgency">
-                  {{ gig.contractSigned ? 'Getekend' : 'Contract open' }}
-                </span>
-                <span v-if="invoiceChip[gig.invoice]" class="chip" :class="invoiceChip[gig.invoice]!.tone">{{ invoiceChip[gig.invoice]!.label }}</span>
-              </div>
-              <span class="chip mobile-chip" :class="statusChip(gig).tone">{{ statusChip(gig).label }}</span>
-              <span class="gig-amount num">{{ gig.feeCents ? formatCurrency(gig.feeCents) : '—' }}</span>
-              <Icon class="row-chevron" name="lucide:chevron-right" />
-            </NuxtLink>
-          </div>
-        </div>
-      </section>
     </template>
   </div>
 </template>
@@ -411,7 +352,6 @@ useSeoMeta({
 .panel-heading h2 { margin:0; font-size:1.12rem; }
 .panel-heading a { display:inline-flex; align-items:center; min-height:2.75rem; gap:.35rem; color:#b45cff; font-size:.76rem; text-decoration:none; font-weight:800; white-space:nowrap; }
 .panel-heading a :deep(svg) { width:.9rem; }
-.panel-note { color:#8f879c; font-size:.74rem; text-align:right; }
 
 .attention-list { padding:0 1rem; }
 .attention-row { display:grid; grid-template-columns:42px minmax(0,1fr) auto 18px; gap:.8rem; align-items:center; min-height:66px; padding:.55rem .25rem .55rem .6rem; border-bottom:1px solid var(--border); border-left:3px solid transparent; color:inherit; text-decoration:none; }
@@ -432,30 +372,8 @@ useSeoMeta({
 .row-chevron { width:1rem; height:1rem; color:#c3b5d4; }
 
 
-.gig-table { padding:0 1rem .35rem; }
-.gig-row { display:grid; grid-template-columns:120px minmax(150px,1.3fr) minmax(170px,1fr) 76px 20px; gap:1rem; align-items:center; }
-.gig-row { min-height:64px; border-bottom:1px solid var(--border); border-left:3px solid transparent; padding-left:.55rem; margin-left:-.55rem; color:inherit; text-decoration:none; }
-.gig-row.danger { border-left-color:var(--status-danger); }
-.gig-row.warn { border-left-color:var(--status-warn); }
-.gig-row:last-child { border-bottom:0; }
-.gig-row:hover { background:rgba(255,255,255,.012); }
-.gig-date { display:grid; gap:.08rem; }
-.gig-date span { color:#a49aaa; font-size:.75rem; font-weight:800; }
-.gig-date strong { font-size:.86rem; }
-.gig-date small { color:#8f879c; font-size:.7rem; }
-.gig-main { display:grid; gap:.2rem; min-width:0; }
-.gig-title { font-size:.84rem; }
-.gig-detail { min-width:0; color:#9c93aa; font-size:.74rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.gig-amount { font-size:.8rem; font-weight:750; }
-.num { text-align:right; }
-.chips { display:flex; flex-wrap:wrap; gap:.3rem; }
-.chip { padding:.15rem .55rem; border-radius:999px; font-size:.68rem; font-weight:800; white-space:nowrap; background:#1b1624; color:#cdbbea; }
-.chip.ok { background:#10261a; color:#6ee7a0; }
-.chip.warn { background:#2a200c; color:#f5c065; }
-.chip.danger { background:#2a1218; color:#fb8a9a; }
-.chip.muted { background:#1a171f; color:#a59cad; }
 
-.mobile-chip,.label-short,.detail-short,.attention-due { display:none; }
+.label-short,.detail-short,.attention-due { display:none; }
 
 .empty { display:grid; gap:.3rem; padding:2rem 1.2rem; color:#aaa3b4; }
 .empty span { color:var(--text-subtle); }
@@ -467,7 +385,6 @@ useSeoMeta({
 @media (max-width: 1180px) {
   .summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .summary-card.next-gig { grid-column:1 / -1; }
-  .gig-row { grid-template-columns:110px minmax(140px,1fr) minmax(150px,.9fr) 70px 18px; }
 }
 @media (max-width: 780px) {
   /* Phone: a focused overview. Status row, hero gig, one KPI strip, three-item lists. */
@@ -508,10 +425,9 @@ useSeoMeta({
   .panel-heading h2 { font-size:1.05rem; }
   .panel-heading a { font-size:.85rem; }
   .heading-icon { width:36px; height:36px; }
-  .panel-note { display:none; }
 
-  .attention-list,.gig-table { padding-inline:.6rem; padding-bottom:.4rem; }
-  .attention-row:nth-of-type(n+4),.gig-row:nth-of-type(n+4),.attention-more { display:none; }
+  .attention-list { padding-inline:.6rem; padding-bottom:.4rem; }
+  .attention-more { display:none; }
   .attention-row { grid-template-columns:36px minmax(0,1fr) auto 14px; gap:.55rem; min-height:60px; padding:.5rem .3rem .5rem .5rem; }
   .attention-icon { width:36px; height:36px; }
   .attention-meta { display:none; }
@@ -520,16 +436,6 @@ useSeoMeta({
   .attention-copy span { font-size:.8rem; }
   .setup-warnings { padding-inline:.6rem; }
 
-  .gig-row { grid-template-columns:64px minmax(0,1fr) auto 16px; gap:.15rem .65rem; min-height:64px; padding-block:.6rem; padding-right:.2rem; margin-left:0; padding-left:.55rem; }
-  .gig-date { grid-column:1; grid-row:1 / span 2; align-self:center; }
-  .gig-date span { font-size:.8rem; }
-  .gig-date strong { font-size:.95rem; }
-  .gig-date small,.gig-main .gig-detail,.chips { display:none; }
-  .gig-main { grid-column:2; grid-row:1; }
-  .gig-title { font-size:.95rem; }
-  .gig-amount { grid-column:3; grid-row:1; font-size:.92rem; }
-  .mobile-chip { display:inline-block; grid-column:2 / 4; grid-row:2; justify-self:start; font-size:.75rem; padding:.18rem .55rem; }
-  .gig-row > .row-chevron { grid-column:4; grid-row:1 / span 2; }
 
   }
 </style>
