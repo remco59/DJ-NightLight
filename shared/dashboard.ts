@@ -130,3 +130,145 @@ export function compareAttention(
   const tb = time(b.meta)
   return ta === tb ? 0 : ta < tb ? -1 : 1
 }
+
+// ---------------------------------------------------------------------------
+// Dashboard data shapes and attention list building
+// ---------------------------------------------------------------------------
+
+export type InvoiceState = 'none' | 'open' | 'overdue' | 'paid'
+
+export type AttentionKind = 'invoice' | 'contract' | 'lead' | 'setup' | 'system'
+
+export type AttentionItem = {
+  id: string
+  kind: AttentionKind
+  title: string
+  description: string
+  meta: string | Date | null
+  metaLabel: string
+  dueLabel: string | null
+  urgency: Urgency
+  href: string
+}
+
+export type DashboardGig = {
+  id: string
+  title: string
+  eventType: string | null
+  startsAt: string | Date | null
+  endsAt: string | Date | null
+  venueName: string | null
+  clientName: string | null
+  feeCents: number
+  daysUntil: number | null
+  countdown: string | null
+  contractSigned: boolean
+  invoice: InvoiceState
+  urgency: Urgency
+}
+
+export type DashboardSummary = {
+  upcoming: number
+  leads: number
+  leadsToAct: number
+  unpaidInvoices: number
+  unpaidAmountCents: number
+  overdueInvoices: number
+  overdueAmountCents: number
+  bookedRevenueThisMonthCents: number
+  attention: number
+}
+
+export type DashboardSystem = {
+  issues: number
+  warnings: Array<{ label: string, to: string }>
+}
+
+/** Status label shown on an attention row: what kind of work this is. */
+export const attentionStatusLabels: Record<AttentionKind, string> = {
+  invoice: 'Facturen',
+  contract: 'Contract',
+  lead: 'Aanvraag',
+  setup: 'Instellen',
+  system: 'Systeem',
+}
+
+function formatEuroShared(cents: number) {
+  return new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
+}
+
+/**
+ * The dashboard's "Aandacht nodig" list.
+ *
+ * - Several overdue invoices collapse into one row ("2 openstaande facturen"), because
+ *   they are all fixed on the same page.
+ * - Configuration warnings and system failures from the status check become rows too, so
+ *   there is one place to look for things that need action.
+ * - Everything is sorted most urgent first; the page decides how many it shows.
+ */
+export function buildAttention(input: {
+  attention: AttentionItem[]
+  overdueInvoices: number
+  overdueAmountCents: number
+  system: DashboardSystem
+}): AttentionItem[] {
+  const invoices = input.attention.filter(item => item.kind === 'invoice')
+  const others = input.attention.filter(item => item.kind !== 'invoice')
+  const rows: AttentionItem[] = [...others]
+
+  if (input.overdueInvoices >= 2 && invoices.length) {
+    const oldest = invoices[0]!
+    rows.push({
+      id: 'invoice-group',
+      kind: 'invoice',
+      title: `${input.overdueInvoices} openstaande facturen`,
+      description: `Totaalbedrag ${formatEuroShared(input.overdueAmountCents)} · over de vervaldatum`,
+      meta: oldest.meta,
+      metaLabel: oldest.metaLabel,
+      dueLabel: oldest.dueLabel,
+      urgency: 'danger',
+      href: '/admin/invoices',
+    })
+  }
+  else {
+    rows.push(...invoices)
+  }
+
+  if (input.system.issues > 0) {
+    rows.push({
+      id: 'system-issues',
+      kind: 'system',
+      title: input.system.issues === 1 ? '1 systeemprobleem' : `${input.system.issues} systeemproblemen`,
+      description: 'Een e-mail, betaling of agendakoppeling is mislukt',
+      meta: null,
+      metaLabel: '',
+      dueLabel: null,
+      urgency: 'danger',
+      href: '/admin/settings/system',
+    })
+  }
+  input.system.warnings.forEach((warning, index) => {
+    rows.push({
+      id: `setup-${index}`,
+      kind: 'setup',
+      title: 'Instellingen nodig',
+      description: warning.label,
+      meta: null,
+      metaLabel: '',
+      dueLabel: null,
+      urgency: 'warn',
+      href: warning.to,
+    })
+  })
+
+  return rows.sort(compareAttention)
+}
+
+/** `Goedemorgen`, `Goedemiddag`, `Goedenavond` or `Goedenacht` for a moment, by Amsterdam clock. */
+export function greeting(now: Date) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: TIME_ZONE }).format(now)) % 24
+  if (hour < 6) return 'Goedenacht'
+  if (hour < 12) return 'Goedemorgen'
+  if (hour < 18) return 'Goedemiddag'
+  return 'Goedenavond'
+}

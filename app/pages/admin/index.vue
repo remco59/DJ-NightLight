@@ -1,63 +1,54 @@
 <script setup lang="ts">
-import type { RevenueMonth, Urgency } from '~~/shared/dashboard'
+import { buildAttention } from '~~/shared/dashboard'
+import type { AttentionItem, DashboardGig, DashboardSummary, DashboardSystem, RevenueMonth } from '~~/shared/dashboard'
 
 definePageMeta({ layout: 'admin' })
 
 const { user } = useUserSession()
 const canManageGigs = computed(() => user.value?.role === 'owner' || user.value?.role === 'manager')
-const canSeeFinance = computed(() => canManageGigs.value)
-
-type InvoiceState = 'none' | 'open' | 'overdue' | 'paid'
+// DJs do not see invoices, so they get no money-owed card or number.
+const seesInvoices = computed(() => user.value?.role !== 'dj')
+const firstName = computed(() => user.value?.name?.trim().split(/\s+/)[0] || null)
 
 type DashboardData = {
-  summary: {
-    bookedRevenueThisMonthCents: number
-    attention: number
-  }
-  upcoming: Array<{
-    id: string
-    title: string
-    startsAt: string | Date | null
-    endsAt: string | Date | null
-    venueName: string | null
-    clientName: string | null
-    countdown: string | null
-    urgency: Urgency
-  }>
-  attention: Array<{
-    id: string
-    kind: 'invoice' | 'contract' | 'lead'
-    title: string
-    description: string
-    dueLabel: string | null
-    urgency: Urgency
-    href: string
-  }>
-  nextGigChecklist: {
-    contractSigned: boolean
-    questionnaireSubmitted: boolean
-    invoice: InvoiceState | null
-  } | null
-  revenue: {
-    months: RevenueMonth[]
-    trendPercent: number | null
-  }
+  summary: DashboardSummary
+  upcoming: DashboardGig[]
+  attention: AttentionItem[]
+  week: { gigs: number, bookedRevenueCents: number, invoicesDue: number, contractsOpen: number }
+  nextGigChecklist: { contractSigned: boolean, questionnaireSubmitted: boolean, invoice: DashboardGig['invoice'] | null } | null
+  revenue: { months: RevenueMonth[], previousMonthCents: number, trendPercent: number | null }
   generatedAt: string
-  system: {
-    issues: number
-    warnings: Array<{ label: string, to: string }>
-  }
+  system: DashboardSystem
 }
 
 const { data, status, refresh } = await useFetch<DashboardData>('/api/admin/dashboard')
 
 const nextGig = computed(() => data.value?.upcoming[0] ?? null)
-const systemIssues = computed(() => data.value?.system.issues ?? 0)
-const systemWarnings = computed(() => data.value?.system.warnings ?? [])
+const attentionItems = computed(() => data.value
+  ? buildAttention({
+      attention: data.value.attention,
+      overdueInvoices: data.value.summary.overdueInvoices,
+      overdueAmountCents: data.value.summary.overdueAmountCents,
+      system: data.value.system,
+    })
+  : [])
+// Actions the API counted but did not send (it caps the list), so "+N overige" stays truthful.
+const attentionExtra = computed(() => Math.max(0, (data.value?.summary.attention ?? 0) - (data.value?.attention.length ?? 0)))
 
-// Keep the numbers fresh without a manual button: refetch when the tab is visible and the data is a minute old.
+const unpaidCents = computed(() => data.value?.summary.unpaidAmountCents ?? 0)
+const revenueCents = computed(() => data.value?.summary.bookedRevenueThisMonthCents ?? 0)
+
+// Keep the numbers fresh without a manual button: refetch every minute while the tab is visible.
+const nowTick = ref(Date.now())
+const updatedLabel = computed(() => {
+  if (!data.value?.generatedAt) return ''
+  const minutes = Math.floor((nowTick.value - new Date(data.value.generatedAt).getTime()) / 60_000)
+  if (minutes < 1) return 'Zojuist bijgewerkt'
+  return `Bijgewerkt ${minutes} min geleden`
+})
 let timer: ReturnType<typeof setInterval> | undefined
 function refreshIfVisible() {
+  nowTick.value = Date.now()
   if (document.visibilityState === 'visible' && Date.now() - new Date(data.value?.generatedAt ?? 0).getTime() > 60_000) {
     void refresh()
   }
@@ -71,47 +62,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', refreshIfVisible)
 })
 
-const attentionShown = computed(() => (data.value?.attention ?? []).slice(0, 3))
-const attentionHidden = computed(() => Math.max(0, (data.value?.summary.attention ?? 0) - attentionShown.value.length))
-
-const trendLabel = computed(() => {
-  const trend = data.value?.revenue.trendPercent
-  if (trend === null || trend === undefined) return null
-  return `${trend > 0 ? '+' : ''}${trend}% t.o.v. vorige maand`
-})
-
-const checklist = computed(() => {
-  const list = data.value?.nextGigChecklist
-  if (!list) return []
-  const items = [
-    { key: 'contract', label: 'Contract', done: list.contractSigned },
-    { key: 'questionnaire', label: 'Vragenlijst', done: list.questionnaireSubmitted },
-  ]
-  if (list.invoice) items.push({ key: 'invoice', label: 'Factuur', done: list.invoice === 'paid' })
-  return items
-})
-
-function asDate(value: string | Date | null) {
-  return value ? new Date(value) : null
-}
-
-function whenLabel(start: string | Date | null, end: string | Date | null) {
-  const from = asDate(start)
-  if (!from) return 'Datum niet ingesteld'
-  const day = from.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })
-  const time = (value: Date) => value.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })
-  const to = asDate(end)
-  return `${day} · ${time(from)}${to ? ` – ${time(to)}` : ''}`
-}
-
-function formatCurrency(cents: number) {
-  return new Intl.NumberFormat('nl-NL', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 0,
-  }).format(cents / 100)
-}
-
 useSeoMeta({
   title: 'Dashboard — DJ NightLight',
   robots: 'noindex, nofollow',
@@ -120,160 +70,80 @@ useSeoMeta({
 
 <template>
   <div class="dashboard">
-    <header class="page-header">
-      <h1>Dashboard</h1>
-      <div class="actions">
-        <NuxtLink v-if="systemIssues > 0" to="/admin/settings/system" class="system-status">
-          <span class="status-dot" aria-hidden="true" />
-          {{ systemIssues }} {{ systemIssues === 1 ? 'probleem' : 'problemen' }}
-        </NuxtLink>
-        <NuxtLink v-if="canManageGigs" to="/admin/gigs?new=1" class="primary">
-          <Icon name="lucide:plus" aria-hidden="true" />
-          Nieuwe gig
-        </NuxtLink>
-      </div>
-    </header>
+    <AdminDashboardHeader
+      :name="firstName"
+      :can-create="canManageGigs"
+      :can-search="user?.role !== 'content_editor'"
+      :refreshing="status === 'pending'"
+      :updated-label="updatedLabel"
+      @refresh="() => refresh()"
+    />
 
     <div v-if="status === 'pending' && !data" class="state">Dashboard laden…</div>
 
+    <div v-else-if="!data" class="state" role="alert">
+      Het dashboard kon niet worden geladen.
+      <button type="button" class="retry" @click="() => refresh()">Opnieuw proberen</button>
+    </div>
+
     <template v-else>
-      <section class="block" aria-labelledby="next-gig-title">
-        <h2 id="next-gig-title">Volgende gig</h2>
-        <NuxtLink v-if="nextGig" :to="`/admin/gigs/${nextGig.id}`" class="next-gig">
-          <div class="next-main">
-            <strong>{{ nextGig.title }}</strong>
-            <span>{{ whenLabel(nextGig.startsAt, nextGig.endsAt) }}</span>
-            <span v-if="nextGig.clientName || nextGig.venueName" class="subtle">
-              {{ [nextGig.clientName, nextGig.venueName && nextGig.venueName !== nextGig.title ? nextGig.venueName : null].filter(Boolean).join(' · ') }}
+      <section class="kpis" aria-label="Volgende gig">
+        <AdminDashboardKpiCard
+          label="Volgende gig"
+          icon="lucide:calendar-days"
+          :to="nextGig ? `/admin/gigs/${nextGig.id}` : '/admin/gigs'"
+          featured
+        >
+          <template v-if="nextGig">
+            <strong class="kpi-title">{{ nextGig.title }}</strong>
+            <span class="kpi-detail">
+              <Icon name="lucide:calendar" aria-hidden="true" />
+              {{ formatShortDate(nextGig.startsAt) }} · {{ formatTimeRange(nextGig.startsAt, nextGig.endsAt) }}
             </span>
-          </div>
-          <div class="next-side">
-            <span v-if="nextGig.countdown" class="countdown" :class="nextGig.urgency">{{ nextGig.countdown }}</span>
-            <ul v-if="checklist.length" class="checklist" aria-label="Voorbereiding volgende gig">
-              <li v-for="item in checklist" :key="item.key" :class="{ done: item.done }">
-                <Icon :name="item.done ? 'lucide:circle-check' : 'lucide:circle'" aria-hidden="true" />
-                {{ item.label }}
-                <span class="sr-only">{{ item.done ? 'gereed' : 'nog open' }}</span>
-              </li>
-            </ul>
-          </div>
-        </NuxtLink>
-        <p v-else class="empty">Nog geen aankomende gig gepland.</p>
+            <span v-if="nextGig.countdown" class="pill" :class="nextGig.urgency">{{ nextGig.countdown }}</span>
+          </template>
+          <template v-else>
+            <strong class="kpi-title">Niets gepland</strong>
+            <span class="kpi-detail">Nog geen aankomende gig</span>
+          </template>
+        </AdminDashboardKpiCard>
       </section>
 
-      <section id="attention" class="block" aria-labelledby="attention-title">
-        <h2 id="attention-title">Aandacht nodig</h2>
+      <AdminDashboardAttentionPanel :items="attentionItems" :extra="attentionExtra" />
 
-        <ul v-if="attentionShown.length || systemWarnings.length" class="rows">
-          <li v-for="warning in systemWarnings" :key="warning.label">
-            <NuxtLink :to="warning.to" class="row">
-              <span class="dot warn" aria-hidden="true" />
-              <span class="row-copy"><strong>{{ warning.label }}</strong></span>
-              <span class="row-action">Instellen</span>
-            </NuxtLink>
-          </li>
-          <li v-for="item in attentionShown" :key="item.id">
-            <NuxtLink :to="item.href" class="row">
-              <span class="dot" :class="item.urgency" aria-hidden="true" />
-              <span class="row-copy">
-                <strong>{{ item.title }}</strong>
-                <small>{{ item.description }}</small>
-              </span>
-              <span v-if="item.dueLabel" class="row-action">{{ item.dueLabel }}</span>
-              <Icon class="chevron" name="lucide:chevron-right" aria-hidden="true" />
-            </NuxtLink>
-          </li>
-        </ul>
-        <p v-else class="empty">Alles bijgewerkt. Geen urgente actiepunten.</p>
-
-        <NuxtLink v-if="attentionHidden" to="/admin/gigs" class="more">
-          + nog {{ attentionHidden }} {{ attentionHidden === 1 ? 'actiepunt' : 'actiepunten' }}
-        </NuxtLink>
-      </section>
-
-      <section v-if="canSeeFinance" class="block" aria-labelledby="finance-title">
-        <div class="block-head">
-          <h2 id="finance-title">Financieel overzicht</h2>
-          <NuxtLink to="/admin/finance">Financiën <Icon name="lucide:arrow-right" aria-hidden="true" /></NuxtLink>
-        </div>
-        <div class="finance">
-          <div class="finance-figure">
-            <span class="subtle">Omzet deze maand</span>
-            <strong>{{ formatCurrency(data?.summary.bookedRevenueThisMonthCents ?? 0) }}</strong>
-            <span v-if="trendLabel" class="trend" :class="(data?.revenue.trendPercent ?? 0) >= 0 ? 'ok' : 'warn'">{{ trendLabel }}</span>
-          </div>
-          <AdminRevenueChart :months="data?.revenue.months ?? []" />
-        </div>
-      </section>
+      <AdminDashboardFinancialOverview
+        :months="data.revenue.months"
+        :revenue-cents="revenueCents"
+        :outstanding-cents="seesInvoices ? unpaidCents : null"
+      />
     </template>
   </div>
 </template>
 
 <style scoped>
-.dashboard { max-width: 900px; margin-inline: auto; display: grid; gap: 2rem; }
-.page-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.page-header h1 { margin: 0; font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1; letter-spacing: -.04em; }
-.actions { display: flex; align-items: center; gap: .65rem; }
-.actions a { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; border-radius: .72rem; padding: 0 1rem; text-decoration: none; font-weight: 700; font-size: .85rem; }
-.actions a :deep(svg) { width: 1rem; height: 1rem; }
-.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); }
-.system-status { border: 1px solid #4d2931; background: #160e11; color: #f0a5b0; }
-.status-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--status-danger); }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.state { padding: 3rem 0; color: #8f8998; }
+.dashboard { display: grid; gap: 1rem; max-width: 1540px; margin-inline: auto; }
+.dashboard > :deep(.dash-header) { margin-bottom: .75rem; }
 
-.block { display: grid; gap: .8rem; }
-.block h2 { margin: 0; color: #a59cad; font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.block-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.block-head a, .more { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; color: #b45cff; font-size: .82rem; font-weight: 700; text-decoration: none; }
-.block-head a :deep(svg) { width: .9rem; height: .9rem; }
-.empty { margin: 0; color: #8f8998; font-size: .9rem; }
-.subtle { color: #8f8998; font-size: .85rem; }
+.kpis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.kpi-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.2rem; letter-spacing: -.02em; }
+.kpi-detail { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; color: var(--text-muted); font-size: .84rem; }
+.kpi-detail :deep(svg) { flex: none; width: .95rem; height: .95rem; }
+.pill { display: inline-flex; align-items: center; gap: .3rem; width: max-content; padding: .2rem .65rem; border-radius: 999px; background: #1d1925; color: #d4cbe0; font-size: .74rem; font-weight: 800; white-space: nowrap; }
+.pill :deep(svg) { width: .8rem; height: .8rem; }
+.pill.ok { background: #10261a; color: #6ee7a0; }
+.pill.warn { background: #2a200c; color: #f5c065; }
+.pill.danger { background: #2a1218; color: #fb8a9a; }
 
-.next-gig { display: flex; justify-content: space-between; gap: 1.5rem; padding: 1.2rem 1.3rem; border: 1px solid var(--border); border-radius: .9rem; background: var(--surface-card); color: inherit; text-decoration: none; }
-.next-gig:hover { border-color: #3c334a; }
-.next-main { display: grid; gap: .3rem; min-width: 0; }
-.next-main strong { font-size: 1.25rem; letter-spacing: -.02em; }
-.next-main span { font-size: .9rem; color: #cfc8d8; }
-.next-main .subtle { color: #8f8998; }
-.next-side { display: grid; justify-items: end; align-content: space-between; gap: .8rem; }
-.countdown { padding: .15rem .6rem; border-radius: 999px; background: #1b1624; color: #cdbbea; font-size: .75rem; font-weight: 800; white-space: nowrap; }
-.countdown.danger { background: #2a1218; color: #fb8a9a; }
-.countdown.warn { background: #2a200c; color: #f5c065; }
-.checklist { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem 1rem; margin: 0; padding: 0; list-style: none; }
-.checklist li { display: inline-flex; align-items: center; gap: .35rem; color: #9a91a6; font-size: .8rem; }
-.checklist li :deep(svg) { width: .95rem; height: .95rem; }
-.checklist li.done { color: #6ee7a0; }
 
-.rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
-.rows li { border-bottom: 1px solid var(--border); }
-.row { display: grid; grid-template-columns: .6rem minmax(0, 1fr) auto auto; align-items: center; gap: .9rem; min-height: 3.6rem; padding: .5rem .2rem; color: inherit; text-decoration: none; }
-.row:hover { background: rgba(255, 255, 255, .02); }
-.row-copy { display: grid; gap: .15rem; min-width: 0; }
-.row-copy strong { font-size: .9rem; font-weight: 650; }
-.row-copy small { overflow: hidden; color: #8f8998; font-size: .78rem; text-overflow: ellipsis; white-space: nowrap; }
-.row-action { color: #a59cad; font-size: .8rem; white-space: nowrap; }
-.chevron { width: 1rem; height: 1rem; color: #7d7589; }
-.dot { width: .55rem; height: .55rem; border-radius: 50%; background: #4a4455; }
-.dot.danger { background: var(--status-danger); }
-.dot.warn { background: var(--status-warn); }
+.state { padding: 3rem 0; color: var(--text-subtle); }
+.retry { margin-left: .75rem; padding: .5rem .9rem; border: 1px solid #2f2b35; border-radius: .7rem; background: #0d0b10; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 
-.finance { display: grid; gap: 1rem; padding: 1.2rem 1.3rem; border: 1px solid var(--border); border-radius: .9rem; background: var(--surface-card); }
-.finance-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .9rem; }
-.finance-figure strong { font-size: 1.9rem; letter-spacing: -.03em; }
-.trend { font-size: .8rem; font-weight: 700; }
-.trend.ok { color: #6ee7a0; }
-.trend.warn { color: #f5c065; }
-
-@media (max-width: 780px) {
-  .dashboard { gap: 1.6rem; }
-  .page-header { flex-direction: column; align-items: stretch; }
-  .actions { width: 100%; }
-  .actions .primary { flex: 1; justify-content: center; min-height: 3rem; }
-  .next-gig { flex-direction: column; gap: 1rem; padding: 1rem; }
-  .next-side { justify-items: start; }
-  .checklist { justify-content: flex-start; }
-  .row { gap: .7rem; }
-  .finance { padding: 1rem; }
-}
+@media (max-width: 1180px) {
+  .kpis, .kpis.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis > :first-child { grid-column: 1 / -1; }
+  }
+@media (max-width: 720px) {
+  .dashboard { gap: .75rem; }
+  .kpis, .kpis.two { grid-template-columns: 1fr; gap: .6rem; }
+    }
 </style>
