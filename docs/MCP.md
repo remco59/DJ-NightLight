@@ -3,7 +3,7 @@
 The back-office exposes a [Model Context Protocol](https://modelcontextprotocol.io) server so AI agents (Claude Desktop, Claude Code, other MCP clients) can read and edit gigs, clients, venues, website copy and video projects, check availability, and prepare quotes and social posts as drafts.
 
 - Endpoint: `POST /mcp` (Streamable HTTP, stateless, JSON responses).
-- Auth: `Authorization: Bearer nlk_…` — an API token, not a login session.
+- Auth: `Authorization: Bearer nlk_…` — an API token (created by hand, or issued through OAuth, see below), not a login session.
 - Code: `server/routes/mcp.ts` (transport + auth), `server/utils/mcp.ts` (tools), `shared/api-tokens.ts` (token route allowlist).
 
 ## Getting a token
@@ -15,6 +15,27 @@ Client configuration (e.g. `.mcp.json`):
 ```json
 { "mcpServers": { "nightlight": { "type": "http", "url": "https://<your-domain>/mcp", "headers": { "Authorization": "Bearer nlk_…" } } } }
 ```
+
+## Connecting as a connector (OAuth, e.g. claude.ai and the phone app)
+
+claude.ai's *aangepaste connector* only asks for a URL, so the server speaks OAuth 2.1 (authorization code + PKCE S256, public clients):
+
+1. In Claude: Instellingen → Connectors → aangepaste connector → `https://<your-domain>/mcp` → Verbinden.
+2. Claude finds the OAuth endpoints through the `401` + `WWW-Authenticate: …resource_metadata` answer of `/mcp` and `/.well-known/oauth-protected-resource`, registers itself (`POST /oauth/register`, RFC 7591) and sends you to `/admin/oauth/authorize`.
+3. You log in (owner only) and choose *Alleen lezen* or *Lezen en schrijven*. A client can only ask for `mcp:write`; the choice is yours and defaults to read-only.
+4. Claude exchanges the code at `POST /oauth/token`. Access tokens last 1 hour, refresh tokens 30 days and rotate on every use; a refresh token that is presented twice ends the whole connection.
+
+Connected apps are listed under Instellingen → AI-agents → Verbonden apps and can be disconnected there; their tokens stop working at once. A connector token has exactly the same limits as a hand-made one (route allowlist, no deletes).
+
+| Endpoint | Purpose |
+| --- | --- |
+| `/.well-known/oauth-protected-resource` (also `/mcp` suffix) | RFC 9728 resource metadata |
+| `/.well-known/oauth-authorization-server` | RFC 8414 server metadata |
+| `POST /oauth/register` | Dynamic client registration. https or loopback-http redirect URIs only; rate limited |
+| `/admin/oauth/authorize` | Consent page (session login, owner only) |
+| `POST /oauth/token` | `authorization_code` and `refresh_token` grants |
+
+The site origin in the metadata comes from `NUXT_PUBLIC_SITE_URL`; it must be the public https URL.
 
 ## Tools
 
@@ -45,6 +66,7 @@ A read-only token does not even list the write tools.
 - Every tool calls the existing admin routes, so validation, role checks, the audit log, calendar sync and email automation behave exactly as in the admin panel. Tokens act with the creating owner's role.
 - A token only reaches the routes in `API_TOKEN_ROUTES` (`shared/api-tokens.ts`), enforced in `server/middleware/admin-rbac.ts` — also when called directly over REST. Users, finance, invoices, settings, integrations and token management stay session-only.
 - No `DELETE` is reachable with a token.
+- OAuth: codes live 10 minutes and are single use, redirect URIs must match a registered one exactly, PKCE is mandatory, only SHA-256 hashes of codes and tokens are stored, and the OAuth endpoints are rate limited per IP.
 - Rate limit: 600 requests per 10 minutes per token (`RATE_LIMITS.mcp`).
 - Write tool calls are recorded in the audit log (`api_token` / `mcp_tool_called`), next to the normal audit entry of the action itself. Token creation and revocation are audited too.
 - Treat a write token like a password: an agent can create and change gigs and queue renders. Prefer read-only tokens unless you need writes, and set an expiry.

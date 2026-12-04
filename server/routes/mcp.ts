@@ -2,20 +2,26 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { bearerToken } from '../utils/api-token-core'
 import { resolveApiToken } from '../utils/api-token'
 import { recordAudit } from '../utils/audit'
+import { resourceMetadataUrl } from '../utils/oauth'
 import { createMcpServer, type ApiCall } from '../utils/mcp'
 import { assertRateLimit } from '../utils/rate-limit'
 
 /**
  * MCP endpoint (Streamable HTTP, stateless) for AI agents: `POST /mcp` with `Authorization: Bearer nlk_…`.
- * Tokens are created by the owner under Instellingen → API-tokens.
+ * Tokens come from the owner (Instellingen → AI-agents) or from the OAuth flow used by connectors.
  */
 export default defineEventHandler(async (event) => {
+  // The resource_metadata link is how MCP clients (claude.ai) discover the OAuth flow.
+  const challenge = `Bearer realm="DJ NightLight MCP", resource_metadata="${resourceMetadataUrl(event)}"`
   const token = bearerToken(getRequestHeader(event, 'authorization'))
   if (!token) {
-    setResponseHeader(event, 'WWW-Authenticate', 'Bearer realm="DJ NightLight MCP"')
+    setResponseHeader(event, 'WWW-Authenticate', challenge)
     throw createError({ statusCode: 401, statusMessage: 'API-token vereist' })
   }
-  const auth = await resolveApiToken(token)
+  const auth = await resolveApiToken(token).catch((error) => {
+    if ((error as { statusCode?: number }).statusCode === 401) setResponseHeader(event, 'WWW-Authenticate', `${challenge}, error="invalid_token"`)
+    throw error
+  })
   assertRateLimit(event, 'mcp', auth.tokenId)
 
   // Stateless mode only supports POST; the server never pushes anything to the client.

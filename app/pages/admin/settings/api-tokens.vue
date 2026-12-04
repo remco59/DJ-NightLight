@@ -4,7 +4,8 @@ definePageMeta({ layout: 'admin' })
 
 type TokenRow = { id: string, name: string, tokenPrefix: string, scope: 'read' | 'write', expiresAt: string | null, lastUsedAt: string | null, revokedAt: string | null, createdAt: string }
 
-const { data, refresh } = await useFetch<{ tokens: TokenRow[] }>('/api/admin/api-tokens')
+type Connection = { clientId: string, clientName: string, scope: 'read' | 'write', lastUsedAt: string | null, createdAt: string }
+const { data, refresh } = await useFetch<{ tokens: TokenRow[], connections: Connection[] }>('/api/admin/api-tokens')
 const form = reactive({ name: '', scope: 'read' as 'read' | 'write', expiresInDays: 90 as number | null })
 const saving = ref(false)
 const message = ref('')
@@ -36,6 +37,16 @@ async function revoke(item: TokenRow) {
   } catch (error: unknown) { message.value = apiErrorMessage(error, 'Token intrekken is niet gelukt.') }
 }
 
+async function disconnect(item: Connection) {
+  if (!window.confirm(`${item.clientName} loskoppelen? De app verliest direct toegang.`)) return
+  message.value = ''
+  try {
+    await $fetch(`/api/admin/oauth-connections/${item.clientId}`, { method: 'DELETE' })
+    message.value = 'App losgekoppeld.'
+    await refresh()
+  } catch (error: unknown) { message.value = apiErrorMessage(error, 'Loskoppelen is niet gelukt.') }
+}
+
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); copied.value = true } catch { copied.value = false }
 }
@@ -61,6 +72,25 @@ useSeoMeta({ title: 'AI-agents (MCP) — DJ NightLight', robots: 'noindex, nofol
       <p>Endpoint: <code>{{ endpoint }}</code> (Streamable HTTP, header <code>Authorization: Bearer …</code>)</p>
       <pre>{{ config }}</pre>
       <button class="secondary" type="button" @click="copy(config)">{{ copied ? 'Gekopieerd' : 'Kopieer configuratie' }}</button>
+    </section>
+
+    <section class="card">
+      <h3>Als connector in Claude (ook op je telefoon)</h3>
+      <p>Voeg in Claude onder Instellingen → Connectors een aangepaste connector toe met deze URL en kies Verbinden. Je logt dan in met je account en bepaalt zelf of de app alleen mag lezen of ook mag schrijven.</p>
+      <code class="token">{{ endpoint }}</code>
+    </section>
+
+    <section v-if="data?.connections?.length" class="card">
+      <h3>Verbonden apps</h3>
+      <div class="list">
+        <article v-for="item in data.connections" :key="item.clientId" class="token-row">
+          <div>
+            <strong>{{ item.clientName }}</strong>
+            <span>{{ item.scope === 'write' ? 'Lezen en schrijven' : 'Alleen lezen' }} · Verbonden {{ fmt(item.createdAt) }} · Laatst gebruikt {{ fmt(item.lastUsedAt) }}</span>
+          </div>
+          <button class="secondary" type="button" @click="disconnect(item)">Loskoppelen</button>
+        </article>
+      </div>
     </section>
 
     <section v-if="newToken" class="card reveal" role="status">

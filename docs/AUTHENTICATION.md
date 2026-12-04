@@ -51,7 +51,7 @@ V1 exposes only the owner workflow. Future UI can add accounts without replacing
 
 ## API tokens (AI agents)
 
-Agents authenticate with owner-created API tokens (`Authorization: Bearer nlk_…`) instead of a session. Tokens are stored hashed, can be read-only, expire, and only reach a short allowlist of routes; see [`MCP.md`](./MCP.md).
+Agents authenticate with owner-created API tokens (`Authorization: Bearer nlk_…`) instead of a session. Tokens are stored hashed, can be read-only, expire, and only reach a short allowlist of routes; see [`MCP.md`](./MCP.md). Connectors such as claude.ai get their tokens through OAuth (authorization code + PKCE); the owner approves each app on a consent page, chooses read-only or read/write, and can disconnect it at any time.
 
 ## Login protection
 
