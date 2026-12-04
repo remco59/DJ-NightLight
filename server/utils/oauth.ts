@@ -19,7 +19,7 @@ export function resourceMetadataUrl(event: OAuthEvent) {
 
 /** RFC 6749 error response; never cached. */
 export function oauthError(event: OAuthEvent, status: number, error: string, description: string) {
-  setResponseStatus(event, status)
+  event.node.res.statusCode = status
   setResponseHeader(event, 'Cache-Control', 'no-store')
   return { error, error_description: description }
 }

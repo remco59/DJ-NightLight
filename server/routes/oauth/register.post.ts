@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
   }
   if (!client) return oauthError(event, 500, 'server_error', 'Registreren is niet gelukt.')
 
-  setResponseStatus(event, 201)
+  event.node.res.statusCode = 201
   setResponseHeader(event, 'Cache-Control', 'no-store')
   return {
     client_id: client.id,
