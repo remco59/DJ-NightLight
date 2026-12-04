@@ -793,6 +793,24 @@ export type OutboxEvent = typeof outboxEvents.$inferSelect
 export type SiteContent = typeof siteContent.$inferSelect
 export type LandingPage = typeof landingPages.$inferSelect
 
+export const oauthClients = pgTable('oauth_clients', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  clientName: varchar('client_name', { length: 200 }).notNull(),
+  redirectUris: jsonb('redirect_uris').$type<string[]>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+export const oauthCodes = pgTable('oauth_codes', {
+  codeHash: varchar('code_hash', { length: 64 }).primaryKey(),
+  clientId: uuid('client_id').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: varchar('code_challenge', { length: 128 }).notNull(),
+  scope: varchar('scope', { length: 8 }).$type<'read' | 'write'>().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
 export const apiTokens = pgTable('api_tokens', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -803,5 +821,9 @@ export const apiTokens = pgTable('api_tokens', {
   expiresAt: timestamp('expires_at', { withTimezone: true }),
   lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  /** Set for tokens issued through OAuth (a connector); null for tokens the owner created by hand. */
+  clientId: uuid('client_id').references(() => oauthClients.id, { onDelete: 'cascade' }),
+  refreshHash: varchar('refresh_hash', { length: 64 }).unique(),
+  refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-}, table => [index('api_tokens_user_id_idx').on(table.userId)])
+}, table => [index('api_tokens_user_id_idx').on(table.userId), index('api_tokens_client_id_idx').on(table.clientId)])

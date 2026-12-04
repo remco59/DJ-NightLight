@@ -42,6 +42,10 @@ tags:
     description: Back office (ingelogde medewerkers)
   - name: admin/media
     description: Back office (ingelogde medewerkers)
+  - name: admin/oauth
+    description: Back office (ingelogde medewerkers)
+  - name: admin/oauth-connections
+    description: Back office (ingelogde medewerkers)
   - name: admin/post-generator
     description: Back office (ingelogde medewerkers)
   - name: admin/questionnaire
@@ -5567,6 +5571,116 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /api/admin/oauth-connections/{clientId}:
+    delete:
+      operationId: deleteAdminOauthConnectionsByClientId
+      tags:
+        - admin/oauth-connections
+      description: "Disconnects an app: all its access and refresh tokens stop working at once."
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/oauth/authorize:
+    post:
+      operationId: postAdminOauthAuthorize
+      tags:
+        - admin/oauth
+      description: The owner's answer on the consent page. Returns the URL to send the browser back to the client with.
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                client_id:
+                  type: string
+                redirect_uri:
+                  type: string
+                state:
+                  type: string
+                  maxLength: 2000
+                code_challenge:
+                  type: string
+                  pattern: ^[A-Za-z0-9\-._~]{43,128}$
+                code_challenge_method:
+                  type: string
+                  const: S256
+                decision:
+                  type: string
+                  enum:
+                    - allow
+                    - deny
+                scope:
+                  default: read
+                  type: string
+                  enum:
+                    - read
+                    - write
+              required:
+                - client_id
+                - redirect_uri
+                - code_challenge
+                - code_challenge_method
+                - decision
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/admin/oauth/client:
+    get:
+      operationId: getAdminOauthClient
+      tags:
+        - admin/oauth
+      description: Shown on the consent page. The redirect_uri must be one the client registered, or we refuse to continue.
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/admin/post-generator:
     get:
       operationId: getAdminPostGenerator
