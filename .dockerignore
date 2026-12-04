@@ -9,3 +9,10 @@ coverage
 *.log
 compose*.yml
 docs
+backups
+generated
+uploads
+postgres
+recovery
+updater
+*.dump
