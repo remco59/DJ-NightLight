@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { apiErrorMessage } from '~/utils/api-error'
 import { monthGridRange } from '~/utils/calendar-range'
+import { isAfterMidnight, nightDate, NIGHT_CUTOFF_HOUR } from '~~/shared/night-date'
 import { calendarSyncStatusLabels, gigStatusLabels, labelFor } from '~~/shared/labels'
 import { socialPostKindLabels, socialProviderLabels, type SocialPostItem, type SocialPostKindKey } from '~~/shared/social'
 
@@ -96,7 +97,8 @@ function visibleRange(mode: ViewMode, value: Date) {
 const range = computed(() => visibleRange(view.value, cursor.value))
 const eventsQuery = computed(() => ({
   start: range.value.start.toISOString(),
-  end: range.value.end.toISOString(),
+  // A gig in the small hours after the last visible day still belongs to that day.
+  end: new Date(range.value.end.getTime() + NIGHT_CUTOFF_HOUR * 3_600_000).toISOString(),
 }))
 const { data: eventsData, pending: eventsPending } = await useFetch<{ events: CalendarEvent[] }>('/api/admin/calendar/events', {
   query: eventsQuery,
@@ -211,7 +213,7 @@ function sameMonth(date: Date) {
 function eventsForDay(date: Date) {
   const key = dateKey(date)
   return visibleGigs.value
-    .filter(item => item.startsAt && dateKey(new Date(item.startsAt)) === key)
+    .filter(item => item.startsAt && dateKey(nightDate(item.startsAt)) === key)
     .sort((a, b) => new Date(a.startsAt || 0).getTime() - new Date(b.startsAt || 0).getTime())
 }
 function formatTime(value: string | null) {
@@ -236,7 +238,9 @@ function eventStyle(item: CalendarEvent) {
   if (!item.startsAt) return {}
   const start = new Date(item.startsAt)
   const end = item.endsAt ? new Date(item.endsAt) : new Date(start.getTime() + 60 * 60 * 1000)
-  let minutes = start.getHours() * 60 + start.getMinutes() - 8 * 60
+  // After midnight the gig sits below 23:00 on the evening it belongs to.
+  const hour = start.getHours() + (isAfterMidnight(start) ? 24 : 0)
+  let minutes = hour * 60 + start.getMinutes() - 8 * 60
   if (minutes < 0) minutes = 0
   const duration = Math.max(35, (end.getTime() - start.getTime()) / 60000)
   return {

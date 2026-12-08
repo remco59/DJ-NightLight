@@ -3,6 +3,7 @@ import { apiErrorMessage } from '~/utils/api-error'
 import { gigDisplayTitle } from '~~/shared/gig-title'
 import { FOLLOW_UP_CHOICES, leadFollowUp, leadFollowUpHint } from '~~/shared/lead-followup'
 import { todayInAmsterdam } from '~~/shared/dates'
+import { nightDate, nightNote } from '~~/shared/night-date'
 import type { ExpenseRow } from '~/components/admin/ExpenseDialog.vue'
 import { quoteDisplayStatus, type QuoteStatus } from '~~/shared/quote'
 import type { QuestionnaireField } from '~~/shared/questionnaire'
@@ -108,10 +109,13 @@ const clientLabel=computed(()=>data.value?.gig.clientCompanyName||[data.value?.g
 const dayFormat=(d:Date)=>new Intl.DateTimeFormat('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:tz}).format(d).replace(/\./g,'')
 const timeFormat=(d:Date)=>new Intl.DateTimeFormat('nl-NL',{hour:'2-digit',minute:'2-digit',timeZone:tz}).format(d)
 function planningMoment(value:string|null,fallback='Niet gepland'){if(!value)return fallback;const d=new Date(value);return `${dayFormat(d)} · ${timeFormat(d)}`}
+// The headline names the evening the gig belongs to; a start after midnight says which night that is.
 const gigWhen=computed(()=>{
   const gig=data.value?.gig;if(!gig?.startsAt)return 'Nog geen datum'
   const start=new Date(gig.startsAt)
-  return gig.endsAt?`${dayFormat(start)} · ${timeFormat(start)} – ${timeFormat(new Date(gig.endsAt))}`:`${dayFormat(start)} · ${timeFormat(start)}`
+  const times=gig.endsAt?`${timeFormat(start)} – ${timeFormat(new Date(gig.endsAt))}`:timeFormat(start)
+  const note=nightNote(start)
+  return `${dayFormat(nightDate(start))} · ${times}${note?` (${note})`:''}`
 })
 const clientHead=computed(()=>data.value?.gig.clientId&&canManageGigs.value?resolveComponent('NuxtLink'):'div')
 const venueLine=computed(()=>[data.value?.gig.venueName,data.value?.gig.venueCity].filter(Boolean).join(' · ')||'Nog geen locatie')

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { addMonths, dayKey, monthGrid, monthKey } from '~~/shared/dashboard'
 import type { PopoverGig } from '~~/shared/calendar'
+import { nightDate } from '~~/shared/night-date'
 
 const props = defineProps<{ gigs: PopoverGig[] }>()
 
@@ -17,7 +18,7 @@ const gigsByDay = computed(() => {
   const map = new Map<string, PopoverGig[]>()
   for (const gig of props.gigs) {
     if (!gig.startsAt) continue
-    const key = dayKey(new Date(gig.startsAt))
+    const key = dayKey(nightDate(gig.startsAt))
     map.set(key, [...(map.get(key) ?? []), gig])
   }
   return map

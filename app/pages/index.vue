@@ -3,6 +3,7 @@ import { reviewStars } from '~~/shared/reviews'
 import { businessJsonLd, jsonLdScript } from '~~/shared/seo'
 import { responsiveImage, staticPhoto } from '~~/shared/responsive-image'
 import { dutchDayOfMonth, dutchMonthShort, dutchShortDate, dutchTimeRange } from '~~/shared/dutch-date'
+import { nightDate } from '~~/shared/night-date'
 
 definePageMeta({ layout: 'public' })
 
@@ -28,7 +29,7 @@ const [{ data }, { data: recentGigData }, { data: agendaData }, { data: reviewDa
 ])
 const content = computed(() => data.value?.content)
 
-const recentGigDate = dutchShortDate
+const recentGigDate = (value: string) => dutchShortDate(nightDate(value))
 
 const upcomingShows = computed(() => agendaData.value?.gigs.slice(0, 3) ?? [])
 
@@ -234,7 +235,7 @@ useSeoMeta({
       <div class="recent-nights-list">
         <article v-for="show in upcomingShows" :key="`${show.startsAt}-${show.title}`" class="recent-night">
           <div class="recent-night-meta">
-            <span>{{ dutchDayOfMonth(show.startsAt) }} {{ dutchMonthShort(show.startsAt) }}</span>
+            <span>{{ dutchDayOfMonth(nightDate(show.startsAt)) }} {{ dutchMonthShort(nightDate(show.startsAt)) }}</span>
             <time :datetime="show.startsAt">{{ dutchTimeRange(show.startsAt, show.endsAt) }}</time>
           </div>
           <div>

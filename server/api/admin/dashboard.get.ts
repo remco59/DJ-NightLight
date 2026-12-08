@@ -8,6 +8,7 @@ import { stripeStatus } from '../../utils/stripe-settings'
 import { leadFollowUp, leadFollowUpHint } from '../../../shared/lead-followup'
 import { addMonths, buildRevenueSeries, compareAttention, countdownLabel, daysBetween, gigUrgency, monthKey, revenueTrend } from '../../../shared/dashboard'
 import type { Urgency } from '../../../shared/dashboard'
+import { nightDate } from '../../../shared/night-date'
 
 function dateOnly(value: Date) {
   return value.toISOString().slice(0, 10)
@@ -127,7 +128,7 @@ export default defineEventHandler(async (event) => {
 
   const upcomingGigs = upcoming.map(({ clientCompany, clientFirstName, clientLastName, ...gig }) => {
     const contract = contractByGig.get(gig.id)
-    const daysUntil = gig.startsAt ? daysBetween(now, new Date(gig.startsAt)) : null
+    const daysUntil = gig.startsAt ? daysBetween(nightDate(now), nightDate(gig.startsAt)) : null
     const contractSigned = Boolean(contract?.acceptedAt)
     return {
       ...gig,
@@ -247,7 +248,7 @@ export default defineEventHandler(async (event) => {
       href: `/admin/invoices/${invoice.id}`,
     })),
     ...openContracts.map((contract) => {
-      const daysUntil = contract.startsAt ? daysBetween(now, new Date(contract.startsAt)) : null
+      const daysUntil = contract.startsAt ? daysBetween(nightDate(now), nightDate(contract.startsAt)) : null
       return {
         id: `contract-${contract.gigId}`,
         kind: 'contract' as const,

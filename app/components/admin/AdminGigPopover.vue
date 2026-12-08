@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PopoverGig } from '~~/shared/calendar'
 import { gigStatusLabels, labelFor } from '~~/shared/labels'
+import { nightDate } from '~~/shared/night-date'
 
 const props = defineProps<{ gigs: PopoverGig[], anchor: DOMRect | null }>()
 const emit = defineEmits<{ enter: [], leave: [], close: [] }>()
@@ -18,7 +19,7 @@ function time(item: PopoverGig) {
   return item.endsAt ? `${start} – ${timeFormat.format(new Date(item.endsAt))}` : start
 }
 function date(item: PopoverGig) {
-  return item.startsAt ? dateFormat.format(new Date(item.startsAt)) : ''
+  return item.startsAt ? dateFormat.format(nightDate(item.startsAt)) : ''
 }
 function location(item: PopoverGig) {
   return [item.venueName, item.venueCity].filter(Boolean).join(' · ')
