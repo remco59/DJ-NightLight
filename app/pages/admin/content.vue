@@ -111,19 +111,30 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
 
 <template>
   <form class="content-editor" novalidate @submit.prevent="save">
-    <header class="editor-topbar">
-      <div class="topbar-title">
-        <p class="eyebrow">Website-editor</p>
-        <h1>{{ activePageMeta.label }}</h1>
-        <p>{{ activePageMeta.hint }}</p>
-      </div>
+    <AdminPageHeader eyebrow="Website" title="Website-editor">
+      <template #description>
+        <p>Bewerk de inhoud waar bezoekers hem zien. Landing pages per dienst bewerk je in de <NuxtLink to="/admin/landing-pages">editor voor Landing pages</NuxtLink>.</p>
+      </template>
+    </AdminPageHeader>
+
+    <div class="editor-bar">
+      <nav class="page-tabs" aria-label="Pagina’s van de publieke website">
+        <button
+          v-for="page in pages"
+          :key="page.key"
+          type="button"
+          :class="{ active: activePage === page.key }"
+          :aria-current="activePage === page.key ? 'page' : undefined"
+          @click="selectPage(page.key)"
+        >{{ page.label }}</button>
+      </nav>
 
       <div class="save-status" :class="'is-' + messageKind" aria-live="polite">
         <span class="status-dot" />
         {{ message }}
       </div>
 
-      <div class="topbar-actions">
+      <div class="bar-actions">
         <NuxtLink :to="activePageMeta.href" target="_blank" class="secondary-button">
           Pagina bekijken <Icon name="lucide:external-link" aria-hidden="true" />
         </NuxtLink>
@@ -131,35 +142,9 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
           {{ saving ? 'Opslaan…' : 'Website opslaan' }}
         </button>
       </div>
-    </header>
+    </div>
 
     <div class="editor-shell">
-      <aside class="page-sidebar">
-        <div class="sidebar-label">
-          <span>Pagina’s</span>
-          <small>Bewerk de inhoud waar bezoekers hem zien</small>
-        </div>
-
-        <nav aria-label="Pagina’s van de publieke website">
-          <button
-            v-for="page in pages"
-            :key="page.key"
-            type="button"
-            :class="{ active: activePage === page.key }"
-            @click="selectPage(page.key)"
-          >
-            <span>{{ page.label }}</span>
-            <small>{{ page.hint }}</small>
-          </button>
-        </nav>
-
-        <div class="sidebar-note">
-          <strong>Landing pages</strong>
-          <p>Landing pages per dienst bewerk je in de aparte editor voor Landing pages.</p>
-          <NuxtLink to="/admin/landing-pages">Landing pages openen <Icon name="lucide:arrow-right" aria-hidden="true" /></NuxtLink>
-        </div>
-      </aside>
-
       <section class="page-workspace">
         <section v-if="activePage === 'home'" class="page-editor">
           <div class="page-intro">
@@ -761,24 +746,47 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
   margin: 0 auto;
 }
 
-.editor-topbar {
+.editor-bar {
   position: sticky;
-  top: -2rem;
+  top: 0;
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: .75rem 1.25rem;
   flex-wrap: wrap;
-  margin: -2rem calc(clamp(1.25rem, 4vw, 3.5rem) * -1) 1.5rem;
-  padding: 1.15rem clamp(1.25rem, 4vw, 3.5rem);
-  border-bottom: 1px solid #26222c;
+  margin: 0 0 1.5rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--border);
   background: rgba(10, 9, 13, .95);
   backdrop-filter: blur(16px);
 }
 
-.topbar-title {
-  min-width: 14rem;
+.page-tabs {
+  display: flex;
+  gap: .25rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+
+.page-tabs::-webkit-scrollbar { display: none; }
+
+.page-tabs button {
+  flex: 0 0 auto;
+  min-height: 2.5rem;
+  padding: .5rem .8rem;
+  border: 0;
+  border-radius: .6rem;
+  background: transparent;
+  color: #b8b2c1;
+  font: inherit;
+  font-size: .84rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.page-tabs button:hover { background: #17141c; color: #fff; }
+.page-tabs button.active { background: #201b29; color: #fff; }
 
 .eyebrow {
   margin: 0;
@@ -787,18 +795,6 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
   font-weight: 800;
   letter-spacing: .12em;
   text-transform: uppercase;
-}
-
-.topbar-title h1 {
-  margin: .2rem 0 .1rem;
-  font-size: clamp(1.65rem, 3vw, 2.25rem);
-  letter-spacing: -.04em;
-}
-
-.topbar-title > p:last-child {
-  margin: 0;
-  color: #827b89;
-  font-size: .78rem;
 }
 
 .save-status {
@@ -824,7 +820,7 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
 .save-status.is-error { color: #ef9fad; }
 .save-status.is-error .status-dot { background: #e27e90; }
 
-.topbar-actions {
+.bar-actions {
   display: flex;
   gap: .55rem;
   margin-left: auto;
@@ -861,122 +857,24 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
   color: #d3ccd8;
 }
 
-.editor-shell {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.page-sidebar {
-  position: sticky;
-  top: 6.2rem;
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  background: var(--surface-card);
-  overflow: hidden;
-}
-
-.sidebar-label {
-  display: grid;
-  gap: .18rem;
-  padding: .9rem .9rem .75rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.sidebar-label span {
-  color: #d8d2de;
-  font-size: .78rem;
-  font-weight: 800;
-}
-
-.sidebar-label small {
-  color: var(--text-subtle);
-  font-size: .75rem;
-}
-
-.page-sidebar nav {
-  display: grid;
-  gap: .18rem;
-  padding: .45rem;
-}
-
-.page-sidebar nav button {
-  display: grid;
-  gap: .15rem;
-  width: 100%;
-  border: 0;
-  border-radius: .7rem;
-  padding: .7rem .75rem;
-  background: transparent;
-  color: #a7a0ae;
-  text-align: left;
-  cursor: pointer;
-}
-
-.page-sidebar nav button:hover {
-  background: #17141b;
-}
-
-.page-sidebar nav button.active {
-  background: #211a29;
-  color: #fff;
-}
-
-.page-sidebar nav span {
-  font-size: .8rem;
-  font-weight: 800;
-}
-
-.page-sidebar nav small {
-  color: var(--text-subtle);
-  font-size: .75rem;
-}
-
-.page-sidebar nav button.active small {
-  color: #a79caf;
-}
-
-.sidebar-note {
-  padding: .85rem .9rem 1rem;
-  border-top: 1px solid var(--border);
-}
-
-.sidebar-note strong {
-  color: #bbb4c2;
-  font-size: .72rem;
-}
-
-.sidebar-note p {
-  margin: .3rem 0 .55rem;
-  color: var(--text-subtle);
-  font-size: .75rem;
-  line-height: 1.5;
-}
-
-.sidebar-note a {
-  color: #aaa0b5;
-  font-size: .75rem;
-}
-
 .page-workspace {
   min-width: 0;
 }
 
 .page-editor {
   width: 100%;
-  max-width: 920px;
 }
 
 .page-intro {
   margin-bottom: 1rem;
-  padding: .4rem .2rem .9rem;
+  padding-bottom: .4rem;
 }
 
 .page-intro h2 {
-  margin: .25rem 0 .35rem;
-  font-size: clamp(2.2rem, 4.5vw, 3.7rem);
-  letter-spacing: -.04em;
+  margin: .35rem 0 .3rem;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -.03em;
 }
 
 .page-intro > p:last-child {
@@ -1203,48 +1101,9 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
   cursor: pointer;
 }
 
-@media (max-width: 1050px) {
-  .editor-topbar {
-    top: 0;
-    margin-top: -1.5rem;
-  }
-
-  .editor-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .page-sidebar {
-    position: static;
-  }
-
-  .page-sidebar nav {
-    display: flex;
-    overflow-x: auto;
-    padding: .45rem;
-  }
-
-  .page-sidebar nav button {
-    min-width: 9rem;
-  }
-
-  .sidebar-label,
-  .sidebar-note {
-    display: none;
-  }
-
-  .page-editor {
-    max-width: none;
-  }
-}
 
 @media (max-width: 720px) {
-  .editor-topbar {
-    align-items: flex-start;
-    margin-inline: -1.25rem;
-    padding-inline: 1.25rem;
-  }
-
-  .topbar-title {
+  .page-tabs {
     width: 100%;
   }
 
@@ -1253,7 +1112,7 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
     width: 100%;
   }
 
-  .topbar-actions {
+  .bar-actions {
     margin-left: 0;
   }
 

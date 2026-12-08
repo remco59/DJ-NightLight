@@ -57,17 +57,13 @@ useSeoMeta({ title: 'Voorwaarden — DJ NightLight', robots: 'noindex, nofollow'
 
 <template>
   <div class="editor">
-    <header class="page-header">
-      <div>
-        <h2>Voorwaarden</h2>
-        <p>Eén tekst voor de algemene en aanvullende voorwaarden. Elke gepubliceerde versie blijft bewaard en het akkoord van een klant wordt aan die versie gekoppeld.</p>
-      </div>
-      <div class="save-state">
+    <AdminSectionHeader icon="lucide:scroll-text" title="Voorwaarden" description="Eén tekst voor de algemene en aanvullende voorwaarden. Elke gepubliceerde versie blijft bewaard en het akkoord van een klant wordt aan die versie gekoppeld.">
+      <template #actions>
         <span v-if="isDirty" class="dirty-note" role="status">Niet-opgeslagen wijzigingen</span>
         <button class="secondary" :disabled="saving || !isDirty" @click="save">{{ saving ? 'Opslaan…' : 'Concept opslaan' }}</button>
         <button class="primary" :disabled="publishing || (!draft && !isDirty)" @click="publish">{{ publishing ? 'Publiceren…' : 'Publiceren' }}</button>
-      </div>
-    </header>
+      </template>
+    </AdminSectionHeader>
 
     <p class="status" role="status">
       <template v-if="published">Gepubliceerd: versie {{ published.version }} sinds {{ published.publishedAt ? dateFormat.format(new Date(published.publishedAt)) : '' }}. </template>
@@ -107,7 +103,7 @@ useSeoMeta({ title: 'Voorwaarden — DJ NightLight', robots: 'noindex, nofollow'
 </template>
 
 <style scoped>
-.editor{min-width:0}.page-header{display:flex;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:1rem}.page-header h2{margin:.2rem 0;font-size:clamp(1.5rem,3vw,2rem);letter-spacing:-.04em}.page-header p{max-width:640px;margin:0;color:#8b8493}
+.editor{min-width:0}
 .save-state{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}.dirty-note{color:#f2cf8a;font-size:.82rem}
 .status{color:var(--text-muted);font-size:.9rem}.warn{padding:.7rem 1rem;border:1px solid #5b4a24;border-radius:.7rem;color:#f2cf8a;font-size:.88rem}
 .card{display:grid;gap:.9rem;margin-bottom:.8rem;padding:1.1rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface-card)}
@@ -116,5 +112,5 @@ label{display:grid;gap:.35rem;color:var(--text-muted);font-size:.78rem}input,tex
 .preview :deep(h2){margin:1.6rem 0 .5rem;font-size:1.15rem}.preview :deep(p),.preview :deep(li){line-height:1.6;color:var(--text-muted)}.preview :deep(ol){padding-left:1.3rem;display:grid;gap:.4rem}
 .primary,.secondary{border-radius:.7rem;padding:.75rem 1rem;font-weight:800;cursor:pointer}.primary{border:0;background:var(--button-primary-bg);color:var(--button-primary-fg)}.secondary{border:1px solid var(--border-strong);background:transparent;color:var(--text)}button:disabled{opacity:.5;cursor:not-allowed}
 .versions{display:grid;gap:.5rem;margin:0;padding:0;list-style:none}.versions li{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;color:var(--text-muted)}.message{color:#a49dab}
-@media(max-width:680px){.page-header{align-items:stretch;flex-direction:column}.primary,.secondary{width:100%}}
+@media(max-width:680px){.primary,.secondary{width:100%}}
 </style>

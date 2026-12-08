@@ -335,12 +335,12 @@ useSeoMeta({title:()=>`${data.value?.gig.displayTitle||'Gig'} — DJ NightLight`
 <template><div v-if="data" class="gigpage" :class="{readonly:!canManageGigs}">
 <header class="top">
   <div class="top-row">
-    <NuxtLink v-if="tab==='overview'" to="/admin/gigs" class="back"><Icon name="lucide:chevron-left" aria-hidden="true" />Gigs</NuxtLink>
-    <button v-else type="button" class="back" @click="selectTab('overview')"><Icon name="lucide:chevron-left" aria-hidden="true" />{{data.gig.displayTitle}}</button>
+    <NuxtLink v-if="tab==='overview'" to="/admin/gigs" class="back"><Icon name="lucide:arrow-left" aria-hidden="true" />Gigs</NuxtLink>
+    <button v-else type="button" class="back" @click="selectTab('overview')"><Icon name="lucide:arrow-left" aria-hidden="true" />{{data.gig.displayTitle}}</button>
     <details v-if="canEdit" ref="actionMenu" class="menu action-menu"><summary class="icon-button" aria-label="Meer acties" title="Meer acties"><Icon name="lucide:ellipsis" aria-hidden="true" /></summary><div class="menu-popover" role="menu"><button type="button" role="menuitem" @click="edit('basics')"><Icon name="lucide:pencil" aria-hidden="true" />Bewerken</button><button type="button" role="menuitem" @click="duplicate"><Icon name="lucide:copy" aria-hidden="true" />Dupliceren</button><button v-if="data.gig.status!=='cancelled'" type="button" role="menuitem" class="menu-danger" @click="cancelGig"><Icon name="lucide:circle-x" aria-hidden="true" />Annuleren</button><button type="button" role="menuitem" class="menu-danger" :aria-disabled="deleteBlocked" @click="requestRemove"><Icon name="lucide:trash-2" aria-hidden="true" />Verwijderen</button></div></details>
   </div>
   <template v-if="tab==='overview'">
-    <div class="title-row"><h1>{{data.gig.displayTitle}}</h1><AdminStatusChip kind="gig" :status="data.gig.status" /></div>
+    <AdminPageHeader eyebrow="Gig" :title="data.gig.displayTitle"><template #badge><AdminStatusChip kind="gig" :status="data.gig.status" /></template></AdminPageHeader>
     <ul class="facts" aria-label="Samenvatting">
       <li><Icon name="lucide:calendar" aria-hidden="true" /><span>{{gigWhen}}</span></li>
       <li><Icon name="lucide:map-pin" aria-hidden="true" /><span>{{venueLine}}</span></li>
@@ -350,7 +350,7 @@ useSeoMeta({title:()=>`${data.value?.gig.displayTitle||'Gig'} — DJ NightLight`
     <ol v-if="stages.length" class="stages" aria-label="Voortgang"><li v-for="stage in stages" :key="stage.key" class="stage" :data-state="stage.state" :aria-current="stage.state==='current'?'step':undefined"><span class="stage-dot"><Icon :name="stage.icon" aria-hidden="true" /></span><small>{{stage.label}}</small></li></ol>
     <button v-if="nextStep&&canEdit" type="button" class="next-step" :disabled="saving||portalBusy" @click="runNextStep"><Icon name="lucide:file-text" class="next-icon" aria-hidden="true" /><span class="next-body"><small>Volgende stap</small><strong>{{nextStep.title}}</strong><em v-if="nextStep.hint">{{nextStep.hint}}</em></span><Icon v-if="nextStep.action" name="lucide:chevron-right" aria-hidden="true" /></button>
   </template>
-  <h1 v-else>{{tabLabel}}</h1>
+  <AdminPageHeader v-else :eyebrow="data.gig.displayTitle" :title="tabLabel" />
 </header>
 <div v-if="!canManageGigs" class="readonly-note">Deze gig is aan jou toegewezen. Als DJ kun je alleen meekijken; een manager of eigenaar kan de boekingsgegevens wijzigen.</div>
 
@@ -579,8 +579,7 @@ useSeoMeta({title:()=>`${data.value?.gig.displayTitle||'Gig'} — DJ NightLight`
 .top-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:2.75rem}
 .back{display:inline-flex;align-items:center;gap:.25rem;min-height:2.75rem;max-width:calc(100% - 3.5rem);padding:0;border:0;background:transparent;color:var(--text-muted);font:inherit;font-size:.9rem;text-decoration:none;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .back:hover{color:var(--text)}
-h1{margin:.1rem 0 .15rem;font-size:clamp(1.9rem,7vw,2.6rem);letter-spacing:-.03em;line-height:1.1;overflow-wrap:anywhere}
-.title-row{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem}
+.top>.admin-page-header{margin-bottom:0}
 .facts{display:grid;gap:.55rem;margin:.9rem 0 1rem;padding:0;list-style:none}
 .facts li{display:flex;align-items:center;gap:.7rem;color:var(--text);line-height:1.3}
 .facts li :deep(svg){flex:none;width:1.15rem;height:1.15rem;color:var(--text-muted)}

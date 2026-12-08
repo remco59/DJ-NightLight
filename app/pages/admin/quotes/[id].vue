@@ -173,19 +173,12 @@ useSeoMeta({ title: () => `${quote.value.quoteNumber || 'Conceptofferte'} — DJ
 
 <template>
   <div v-if="data" class="quote-page">
-    <NuxtLink :to="`/admin/gigs/${quote.gigId}?tab=finance`" class="back"><Icon name="lucide:arrow-left" aria-hidden="true" /> {{ quote.gigTitle }}</NuxtLink>
-
-    <header class="page-head">
-      <div>
-        <p class="eyebrow">Offerte</p>
-        <h1>{{ quote.quoteNumber || 'Conceptofferte' }}</h1>
-        <p class="sub">{{ quote.gigTitle }} · {{ clientName() }}</p>
-      </div>
-      <div class="head-actions">
-        <AdminStatusChip kind="quote" :status="display" />
+    <AdminPageHeader :back="{ to: `/admin/gigs/${quote.gigId}?tab=finance`, label: quote.gigTitle }" eyebrow="Offerte" :title="quote.quoteNumber || 'Conceptofferte'" :description="`${quote.gigTitle} · ${clientName()}`">
+      <template #badge><AdminStatusChip kind="quote" :status="display" /></template>
+      <template #actions>
         <a class="outline-link" :href="`/api/admin/quotes/${id}/pdf`" target="_blank" rel="noopener"><Icon name="lucide:file-text" aria-hidden="true" />{{ draft ? 'PDF-voorbeeld' : 'PDF' }}</a>
-      </div>
-    </header>
+      </template>
+    </AdminPageHeader>
 
     <p v-if="message" class="message" role="status">{{ message }}</p>
 
@@ -323,12 +316,6 @@ useSeoMeta({ title: () => `${quote.value.quoteNumber || 'Conceptofferte'} — DJ
 
 <style scoped>
 .quote-page { max-width: var(--admin-content-width); margin-inline: auto; }
-.back { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; margin-bottom: 1rem; color: var(--text-subtle); text-decoration: none; }
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem; }
-.eyebrow { margin: 0; color: #b99bff; font-size: .7rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
-h1 { margin: .2rem 0; font-size: clamp(2.2rem, 6vw, 4rem); letter-spacing: -.04em; }
-.sub { margin: 0; color: var(--text-muted); }
-.head-actions { display: flex; align-items: center; gap: .75rem; }
 .outline-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .5rem .95rem; border: 1px solid var(--border-strong); border-radius: .7rem; color: var(--text); text-decoration: none; font-weight: 700; }
 .message { margin: 0 0 1rem; padding: .8rem 1rem; border: 1px solid var(--border-strong); border-radius: .8rem; background: var(--surface-card); }
 .message.error { border-color: #5a2a33; color: #ffb3bf; }

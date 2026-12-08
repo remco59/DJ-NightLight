@@ -58,17 +58,12 @@ useSeoMeta({ title: 'Financiën — DJ NightLight', robots: 'noindex, nofollow' 
 
 <template>
   <div v-if="data" class="finance">
-    <header class="page-head">
-      <div>
-        <p class="eyebrow">Administratie</p>
-        <h1>Financiën</h1>
-        <p class="sub">Omzet, kosten en kilometers per jaar. Alle bedragen zijn exclusief btw, tenzij anders vermeld.</p>
-      </div>
-      <div class="head-actions">
+    <AdminPageHeader eyebrow="Administratie" title="Financiën" description="Omzet, kosten en kilometers per jaar. Alle bedragen zijn exclusief btw, tenzij anders vermeld.">
+      <template #actions>
         <label class="year-picker">Jaar<select v-model.number="year"><option v-for="option in data.years" :key="option" :value="option">{{ option }}</option></select></label>
         <a class="outline-link" :href="`/api/admin/finance/export.csv?year=${data.year}`" download><Icon name="lucide:download" aria-hidden="true" />Export voor boekhouder</a>
-      </div>
-    </header>
+      </template>
+    </AdminPageHeader>
 
     <section class="kpis" aria-label="Samenvatting">
       <article><span>Omzet</span><strong>{{ money(totals.revenueCents) }}</strong><small>{{ data.invoiceCount }} {{ data.invoiceCount === 1 ? 'factuur' : 'facturen' }} uitgegeven</small></article>
@@ -157,11 +152,8 @@ useSeoMeta({ title: 'Financiën — DJ NightLight', robots: 'noindex, nofollow' 
 
 <style scoped>
 .finance { display: grid; gap: 1rem; max-width: var(--admin-content-width); margin-inline: auto; padding-bottom: 3rem; }
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
-.eyebrow { margin: 0; color: #b99bff; font-size: .7rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
-h1 { margin: .2rem 0; font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -.04em; }
-.sub { margin: 0; max-width: 34rem; color: var(--text-muted); }
-.head-actions { display: flex; align-items: flex-end; gap: .75rem; }
+/* The page is a grid with its own gap: the header adds no extra margin. */
+.finance > .admin-page-header { margin-bottom: .5rem; }
 .year-picker { display: grid; gap: .3rem; color: var(--text-subtle); font-size: .72rem; font-weight: 700; }
 select, input { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--border-strong); border-radius: .65rem; background: var(--surface-input); color: var(--text); }
 .outline-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .5rem .95rem; border: 1px solid var(--border-strong); border-radius: .7rem; color: var(--text); font-weight: 700; text-decoration: none; }
@@ -214,5 +206,5 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .row-amount { font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 800px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two-col { grid-template-columns: 1fr; } }
-@media (max-width: 480px) { .kpis { gap: .5rem; } .kpis article { padding: .8rem; } .kpis strong { font-size: 1.15rem; } .head-actions { width: 100%; flex-wrap: wrap; } }
+@media (max-width: 480px) { .kpis { gap: .5rem; } .kpis article { padding: .8rem; } .kpis strong { font-size: 1.15rem; } }
 </style>

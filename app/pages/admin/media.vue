@@ -314,16 +314,13 @@ function closeInspector() {
 
 <template>
   <div class="page" :class="{ 'has-selection': selected.length }">
-    <header class="header">
-      <div>
-        <p class="eyebrow">Content</p>
-        <h1>Mediabibliotheek</h1>
-        <p class="lead">Al je foto’s, video’s en gegenereerde content op één plek. Organiseer, zoek en gebruik ze op je website, socials en in promo’s.</p>
-      </div>
+    <AdminPageHeader eyebrow="Content" title="Mediabibliotheek" description="Al je foto’s, video’s en gegenereerde content op één plek. Organiseer, zoek en gebruik ze op je website, socials en in promo’s.">
+      <template #actions>
       <button type="button" class="mh-btn primary upload-button" @click="openUpload()">
         <Icon name="lucide:plus" aria-hidden="true" />Media uploaden
       </button>
-    </header>
+      </template>
+    </AdminPageHeader>
 
     <div class="toolbar">
       <label class="search">
@@ -501,10 +498,6 @@ function closeInspector() {
 
 <style scoped>
 .page { max-width: var(--admin-content-width); margin: 0 auto; }
-.header { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.6rem; }
-h1 { margin: .35rem 0 .3rem; font-size: clamp(2.4rem, 4.8vw, 3.6rem); line-height: 1; letter-spacing: -.04em; }
-.lead { max-width: 52rem; margin: 0; color: #918999; font-size: .92rem; line-height: 1.55; }
-.upload-button { min-height: 3rem; padding-inline: 1.4rem; font-size: .92rem; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
 .search {
@@ -558,7 +551,6 @@ h1 { margin: .35rem 0 .3rem; font-size: clamp(2.4rem, 4.8vw, 3.6rem); line-heigh
   .search { flex-basis: 100%; }
 }
 @media (max-width: 720px) {
-  .header { flex-direction: column; align-items: stretch; }
   .upload-button { width: 100%; }
   .toolbar { gap: .6rem; }
   .search kbd { display: none; }
