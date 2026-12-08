@@ -231,7 +231,8 @@ function formatSyncDate(value: string | null) {
 const monthDays = computed(() => Array.from({ length: 42 }, (_, index) => addDays(range.value.start, index)))
 const weekDays = computed(() => Array.from({ length: 7 }, (_, index) => addDays(startOfWeek(cursor.value), index)))
 const yearMonths = computed(() => Array.from({ length: 12 }, (_, month) => new Date(cursor.value.getFullYear(), month, 1)))
-const timelineHours = Array.from({ length: 18 }, (_, index) => index + 8)
+// 08:00 through 06:00 the next morning, so a night gig fits on the evening it belongs to.
+const timelineHours = Array.from({ length: 22 }, (_, index) => index + 8)
 const timelineHeight = timelineHours.length * 52
 
 function eventStyle(item: CalendarEvent) {
@@ -243,9 +244,12 @@ function eventStyle(item: CalendarEvent) {
   let minutes = hour * 60 + start.getMinutes() - 8 * 60
   if (minutes < 0) minutes = 0
   const duration = Math.max(35, (end.getTime() - start.getTime()) / 60000)
+  const top = Math.max(0, minutes / 60 * 52)
+  // Stop at the bottom of the timeline (06:00) instead of running out of the grid.
+  const height = Math.min(Math.max(42, duration / 60 * 52), Math.max(42, timelineHeight - top))
   return {
-    top: `${Math.max(0, minutes / 60 * 52)}px`,
-    height: `${Math.max(42, duration / 60 * 52)}px`,
+    top: `${top}px`,
+    height: `${height}px`,
   }
 }
 function miniMonthDays(month: Date) {
