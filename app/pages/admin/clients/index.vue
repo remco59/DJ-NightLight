@@ -165,7 +165,7 @@ useSeoMeta({ title: 'Klanten — DJ NightLight', robots: 'noindex, nofollow' })
 </template>
 
 <style scoped>
-.entity-page { max-width: 1050px; margin-inline: auto; }
+.entity-page { max-width: var(--admin-content-width); margin-inline: auto; }
 .page-header { display:flex; justify-content:space-between; align-items:end; gap:1rem; margin-bottom:1.5rem; }
 h1 { margin:.2rem 0; font-size:clamp(2.5rem,6vw,4rem); letter-spacing:-.04em; }
 .page-header p:last-child { margin:0; color:var(--text-subtle); }

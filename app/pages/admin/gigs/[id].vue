@@ -574,7 +574,7 @@ useSeoMeta({title:()=>`${data.value?.gig.displayTitle||'Gig'} — DJ NightLight`
 
 <style scoped>
 .followup-card .card-head{flex-wrap:wrap}.followup-hint{margin:.1rem 0 .9rem;color:var(--text-muted);font-size:.9rem}.followup-prompt{margin:0 0 .5rem;font-size:.85rem;font-weight:700}.followup-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}.followup-actions button{min-height:2.75rem;width:100%}@media(max-width:560px){.followup-actions{grid-template-columns:1fr}}
-.gigpage{max-width:46rem;margin-inline:auto;padding-bottom:2rem;--accent:#9d5cff;--accent-soft:#c9b2ef}
+.gigpage{max-width:var(--admin-content-width);margin-inline:auto;padding-bottom:2rem;--accent:#9d5cff;--accent-soft:#c9b2ef}
 .top{margin-bottom:.9rem}
 .top-row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:2.75rem}
 .back{display:inline-flex;align-items:center;gap:.25rem;min-height:2.75rem;max-width:calc(100% - 3.5rem);padding:0;border:0;background:transparent;color:var(--text-muted);font:inherit;font-size:.9rem;text-decoration:none;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -156,7 +156,7 @@ useSeoMeta({ title: 'Financiën — DJ NightLight', robots: 'noindex, nofollow' 
 </template>
 
 <style scoped>
-.finance { display: grid; gap: 1rem; max-width: 1000px; margin-inline: auto; padding-bottom: 3rem; }
+.finance { display: grid; gap: 1rem; max-width: var(--admin-content-width); margin-inline: auto; padding-bottom: 3rem; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
 .eyebrow { margin: 0; color: #b99bff; font-size: .7rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
 h1 { margin: .2rem 0; font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -.04em; }

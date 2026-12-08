@@ -107,7 +107,7 @@ useSeoMeta({ title: 'Voorwaarden — DJ NightLight', robots: 'noindex, nofollow'
 </template>
 
 <style scoped>
-.editor{max-width:980px;margin-inline:auto}.page-header{display:flex;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:1rem}.page-header h2{margin:.2rem 0;font-size:clamp(1.5rem,3vw,2rem);letter-spacing:-.04em}.page-header p{max-width:640px;margin:0;color:#8b8493}
+.editor{min-width:0}.page-header{display:flex;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:1rem}.page-header h2{margin:.2rem 0;font-size:clamp(1.5rem,3vw,2rem);letter-spacing:-.04em}.page-header p{max-width:640px;margin:0;color:#8b8493}
 .save-state{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}.dirty-note{color:#f2cf8a;font-size:.82rem}
 .status{color:var(--text-muted);font-size:.9rem}.warn{padding:.7rem 1rem;border:1px solid #5b4a24;border-radius:.7rem;color:#f2cf8a;font-size:.88rem}
 .card{display:grid;gap:.9rem;margin-bottom:.8rem;padding:1.1rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface-card)}

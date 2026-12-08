@@ -80,7 +80,7 @@ onMounted(centerActiveItems)
 </template>
 
 <style scoped>
-.settings-shell{max-width:1180px;margin-inline:auto;padding-bottom:4rem}
+.settings-shell{max-width:var(--admin-content-width);margin-inline:auto;padding-bottom:4rem}
 .settings-head{margin-bottom:1.4rem}
 .settings-head h1{margin:0 0 .9rem;font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-.04em}
 .settings-groups{display:flex;gap:.5rem;flex-wrap:wrap}

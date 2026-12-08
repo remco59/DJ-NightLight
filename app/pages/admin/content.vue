@@ -757,7 +757,7 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
 <style scoped>
 .content-editor {
   width: 100%;
-  max-width: 1320px;
+  max-width: var(--admin-content-width);
   margin: 0 auto;
 }
 

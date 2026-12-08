@@ -652,7 +652,7 @@ const suppressionGroups = computed(() => {
 </template>
 
 <style scoped>
-.page { max-width: 1480px; margin: 0 auto; padding-bottom: 3rem; }
+.page { padding-bottom: 3rem; }
 .header, .header-actions, .editor-head, .row-actions, .test-send, .section-intro, .suppression-create, .preview-toolbar, .provider-state { display: flex; gap: .8rem; align-items: center; }
 .header, .editor-head, .section-intro { justify-content: space-between; align-items: flex-start; }
 header h2 { margin: .2rem 0; font-size:clamp(1.5rem,3vw,2rem); letter-spacing: -.045em; }

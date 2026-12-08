@@ -322,7 +322,7 @@ useSeoMeta({ title: () => `${quote.value.quoteNumber || 'Conceptofferte'} — DJ
 </template>
 
 <style scoped>
-.quote-page { max-width: 900px; margin-inline: auto; }
+.quote-page { max-width: var(--admin-content-width); margin-inline: auto; }
 .back { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; margin-bottom: 1rem; color: var(--text-subtle); text-decoration: none; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem; }
 .eyebrow { margin: 0; color: #b99bff; font-size: .7rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }

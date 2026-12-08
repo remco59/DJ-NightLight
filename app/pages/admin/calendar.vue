@@ -596,7 +596,7 @@ async function rotateIcs() {
 .social-panel li strong { overflow: hidden; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
 .social-panel li small { color: #8f8798; font-size: .72rem; }
 .panel-empty { margin: 0; color: #8f8798; font-size: .82rem; }
-.calendar-page { max-width: 1500px; margin: 0 auto; }
+.calendar-page { max-width: var(--admin-content-width); margin: 0 auto; }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.5rem; }
 .eyebrow { margin: 0 0 .6rem; color: #c9b2df; font-size: .72rem; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; }
 h1 { margin: 0; font-size: clamp(3rem, 6vw, 5.2rem); line-height: .95; letter-spacing: -.04em; }

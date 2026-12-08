@@ -444,7 +444,7 @@ useSeoMeta({ title: 'Video-editor — DJ NightLight', robots: 'noindex, nofollow
 
 <style scoped>
 .page {
-  width: min(100%, 1600px);
+  width: min(100%, var(--admin-content-width));
   margin: 0 auto;
   display: flex;
   flex-direction: column;

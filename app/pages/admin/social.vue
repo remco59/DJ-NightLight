@@ -263,7 +263,7 @@ async function save(action: 'schedule' | 'draft') {
 </template>
 
 <style scoped>
-.social-page { max-width: 1300px; margin: 0 auto; }
+.social-page { max-width: var(--admin-content-width); margin: 0 auto; }
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.5rem; }
 .eyebrow { margin: 0 0 .6rem; color: #c9b2df; font-size: .72rem; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; }
 h1 { margin: 0; font-size: clamp(3rem, 6vw, 5.2rem); line-height: .95; letter-spacing: -.04em; }
