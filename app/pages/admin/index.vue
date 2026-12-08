@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { buildAttention } from '~~/shared/dashboard'
+import { nightDate } from '~~/shared/night-date'
 import type { AttentionItem, DashboardGig, DashboardSummary, DashboardSystem, RevenueMonth } from '~~/shared/dashboard'
 
 definePageMeta({ layout: 'admin' })
@@ -98,7 +99,7 @@ useSeoMeta({
             <strong class="kpi-title">{{ nextGig.title }}</strong>
             <span class="kpi-detail">
               <Icon name="lucide:calendar" aria-hidden="true" />
-              {{ formatShortDate(nextGig.startsAt) }} · {{ formatTimeRange(nextGig.startsAt, nextGig.endsAt) }}
+              {{ formatShortDate(nextGig.startsAt ? nightDate(nextGig.startsAt) : null) }} · {{ formatTimeRange(nextGig.startsAt, nextGig.endsAt) }}
             </span>
             <span v-if="nextGig.countdown" class="pill" :class="nextGig.urgency">{{ nextGig.countdown }}</span>
           </template>

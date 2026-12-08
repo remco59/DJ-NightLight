@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Ref } from 'vue'
 import { gigEndFromDuration } from '~~/shared/gig-duration'
+import { nightDate, nightNote } from '~~/shared/night-date'
 import { leadFollowUp } from '~~/shared/lead-followup'
 import { apiErrorMessage } from '~/utils/api-error'
 import { gigStatusLabels, labelFor } from '~~/shared/labels'
@@ -322,7 +323,8 @@ const listItems=computed<ListItem[]>(()=>{
   const byMonth=new Map<number,GigRow[]>()
   const undated:GigRow[]=[]
   for(const gig of gigs){
-    const date=gig.startsAt?new Date(gig.startsAt):null
+    // A gig after midnight on the 1st still belongs to the month before.
+    const date=gig.startsAt?nightDate(gig.startsAt):null
     if(!date||Number.isNaN(date.getTime())){undated.push(gig);continue}
     const key=monthKey(date)
     byMonth.set(key,[...(byMonth.get(key)||[]),gig])
@@ -614,13 +616,13 @@ useSeoMeta({title:'Gigs — DJ NightLight',robots:'noindex, nofollow'})
       <template v-for="item in listItems" :key="item.key">
         <h2 v-if="item.type==='month'" class="month-heading"><span class="month-label">{{item.label}}</span><span class="month-rule" aria-hidden="true" /><span class="month-count">{{countLabel(item.count)}}</span></h2>
         <NuxtLink v-else :to="`/admin/gigs/${item.gig.id}`" class="gig-row" :data-gig-id="item.gig.id" :data-reference="reference?.id===item.gig.id?reference.kind:undefined">
-          <div class="date"><strong>{{item.gig.startsAt?new Date(item.gig.startsAt).getDate():'—'}}</strong><span>{{item.gig.startsAt?new Date(item.gig.startsAt).toLocaleDateString('nl-NL',{month:'short'}).replace('.',''):'n.n.b.'}}</span></div>
+          <div class="date"><strong>{{item.gig.startsAt?nightDate(item.gig.startsAt).getDate():'—'}}</strong><span>{{item.gig.startsAt?nightDate(item.gig.startsAt).toLocaleDateString('nl-NL',{month:'short'}).replace('.',''):'n.n.b.'}}</span></div>
           <div class="main">
             <div class="title-line"><strong class="gig-title">{{item.gig.title}}</strong><span v-if="referenceBadge(item.gig.id)" class="reference-badge" :data-kind="reference?.kind"><Icon v-if="reference?.kind==='now'" name="lucide:calendar-clock" aria-hidden="true" />{{referenceBadge(item.gig.id)}}</span></div>
             <span class="meta">{{rowClient(item.gig)}} · {{item.gig.venueName||'Geen locatie'}}</span>
             <div class="chip-line"><AdminStatusChip kind="gig" :status="item.gig.status" /><AdminStatusChip v-if="followUpState(item.gig)" kind="followup" :status="followUpState(item.gig)!" /><span class="dot" aria-hidden="true">•</span><span class="visibility" :data-public="item.gig.publicVisibility">{{item.gig.publicVisibility?'Publiek':'Privé'}}</span></div>
           </div>
-          <div class="right"><strong>{{money(item.gig.fee,item.gig.currency)}}</strong><span>{{formatTime(item.gig.startsAt)}}</span></div>
+          <div class="right"><strong>{{money(item.gig.fee,item.gig.currency)}}</strong><span>{{formatTime(item.gig.startsAt)}}</span><small v-if="nightNote(item.gig.startsAt)" class="night-note">{{nightNote(item.gig.startsAt)}}</small></div>
           <Icon class="chevron" name="lucide:chevron-right" aria-hidden="true" />
         </NuxtLink>
       </template>
@@ -637,7 +639,7 @@ useSeoMeta({title:'Gigs — DJ NightLight',robots:'noindex, nofollow'})
 .date{display:grid;place-items:center;align-content:center;gap:.05rem;height:3rem;border-radius:.7rem;background:#1c1822;line-height:1}.date strong{font-size:1.2rem}.date span{font-size:.68rem;color:#9a93a4;text-transform:uppercase}
 .main{display:grid;gap:.15rem;min-width:0}.title-line{display:flex;align-items:center;gap:.5rem;min-width:0}.gig-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1rem}.meta{overflow:hidden;color:#9a93a4;font-size:.8rem;text-overflow:ellipsis;white-space:nowrap}
 .chip-line{display:flex;align-items:center;gap:.4rem;min-width:0;overflow:hidden}.chip-line :deep(.status-chip){padding:.05rem .5rem;font-size:.7rem}.dot{color:#6b6475;font-size:.7rem}.visibility{padding:.1rem .45rem;border-radius:.4rem;background:#1c1822;color:#a39cad;font-size:.66rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.visibility[data-public=true]{background:#1a2030;color:#aebff8}
-.right{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.right strong{display:block}.right span{display:block;color:#9a93a4;font-size:.82rem}.chevron{width:1rem;height:1rem;color:#8d8696}
+.right{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.right strong{display:block}.right span{display:block;color:#9a93a4;font-size:.82rem}.night-note{display:block;color:#9a93a4;font-size:.72rem}.chevron{width:1rem;height:1rem;color:#8d8696}
 .gigs-page :deep(.filter-system){gap:.6rem;margin-bottom:.6rem}.gigs-page :deep(.results-toolbar>strong){font-size:.9rem;font-weight:600}
 .empty{padding:2rem;border:1px dashed #302a38;border-radius:1rem;color:#817a8b}.error{color:#ff9c9c}
 

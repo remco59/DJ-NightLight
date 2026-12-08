@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { eventJsonLd, jsonLdScript } from '~~/shared/seo'
 import { dutchDayOfMonth, dutchFullDate, dutchMonthShort, dutchTimeRange, dutchYear } from '~~/shared/dutch-date'
+import { nightDate, nightNote } from '~~/shared/night-date'
 
 definePageMeta({ layout: 'public' })
 
@@ -20,11 +21,15 @@ const { data, status } = await useFetch<{ gigs: PublicGig[] }>('/api/public/agen
 const nextGig = computed(() => data.value?.gigs?.[0] ?? null)
 const upcomingGigs = computed(() => data.value?.gigs?.slice(1) ?? [])
 
-const day = dutchDayOfMonth
-const month = dutchMonthShort
-const year = dutchYear
-const fullDate = dutchFullDate
-const timeRange = dutchTimeRange
+// A show that starts after midnight is listed on the evening it belongs to; the time says when it really starts.
+const day = (value: string) => dutchDayOfMonth(nightDate(value))
+const month = (value: string) => dutchMonthShort(nightDate(value))
+const year = (value: string) => dutchYear(nightDate(value))
+const fullDate = (value: string) => dutchFullDate(nightDate(value))
+const timeRange = (start: string, end: string | null) => {
+  const note = nightNote(start)
+  return `${dutchTimeRange(start, end)}${note ? ` (${note})` : ''}`
+}
 
 // Google only accepts an Event with a location, so gigs without one stay out of the markup.
 const siteUrl = String(useRuntimeConfig().public.siteUrl)
