@@ -37,11 +37,9 @@ useSeoMeta({ title: 'Reviews — DJ NightLight', robots: 'noindex, nofollow' })
 
 <template>
   <div class="reviews-admin">
-    <header>
-      <p class="eyebrow">Klanten</p>
-      <h1>Reviews</h1>
-      <p class="summary"><strong>{{ average }}</strong> gemiddeld · {{ data?.reviews.length || 0 }} {{ data?.reviews.length === 1 ? 'review' : 'reviews' }}</p>
-    </header>
+    <AdminPageHeader eyebrow="Klanten" title="Reviews">
+      <template #description><p class="summary"><strong>{{ average }}</strong> gemiddeld · {{ data?.reviews.length || 0 }} {{ data?.reviews.length === 1 ? 'review' : 'reviews' }}</p></template>
+    </AdminPageHeader>
 
     <p v-if="message" class="error" role="alert">{{ message }}</p>
     <p v-if="!data?.reviews.length" class="empty">Er zijn nog geen reviews binnengekomen.</p>
@@ -65,6 +63,6 @@ useSeoMeta({ title: 'Reviews — DJ NightLight', robots: 'noindex, nofollow' })
 
 <style scoped>
 .publish{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;margin-top:.2rem;padding-top:.7rem;border-top:1px solid var(--border)}.publish-note{flex:1 1 12rem;color:var(--text-muted);font-size:.82rem}.publish-note[data-ok]{color:#a9e1bb}.publish button{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem;padding:.5rem .95rem;border:1px solid var(--border-strong);border-radius:.7rem;background:var(--button-secondary-bg);color:var(--button-secondary-fg);font-weight:700;cursor:pointer}.publish button:hover:not(:disabled){border-color:#4a4254}.publish button:disabled{opacity:.45;cursor:not-allowed}.live-badge{padding:.2rem .6rem;border:1px solid #2f5a42;border-radius:999px;color:#a9e1bb;font-size:.75rem;font-weight:700}.error{color:#ffb3bf}
-.reviews-admin{display:grid;gap:1rem;max-width:760px;margin:0 auto;padding:1rem 0 3rem}.eyebrow{margin:0;color:#b99bff;font-size:.7rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}h1{margin:.2rem 0;font-size:clamp(2rem,5vw,3rem);letter-spacing:-.04em}.summary,.empty{margin:0;color:var(--text-subtle)}.summary strong{color:var(--text);font-size:1.3rem}
+.reviews-admin{display:grid;gap:1rem;max-width:var(--admin-content-width);margin:0 auto;padding-bottom:3rem}.reviews-admin>.admin-page-header{margin-bottom:.5rem}.summary,.empty{margin:0;color:var(--text-subtle)}.summary strong{color:var(--text);font-size:1.3rem}
 .review{display:grid;gap:.6rem;padding:1.1rem;border:1px solid #2c2732;border-radius:1rem;background:var(--surface-card)}.review-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}.review-head a{color:#c99bff;font-weight:700;text-decoration:none}.stars{display:flex;gap:.1rem;color:#4a4352}.stars .on{color:#ffbf47;fill:currentColor}.comment{margin:0}.review small{color:var(--text-subtle)}
 </style>

@@ -441,7 +441,7 @@ const serverFacts = computed(() => {
 </template>
 
 <style scoped>
-.status-page { max-width: 1180px; margin: 0 auto; display: grid; gap: .8rem; --tone: var(--text-subtle); }
+.status-page { display: grid; gap: .8rem; --tone: var(--text-subtle); }
 h2, h3, p, dl, dd { margin: 0; }
 small, .sub, p { color: var(--text-subtle); }
 a { color: var(--electric-soft); }

@@ -122,8 +122,8 @@ useSeoMeta({
 </template>
 
 <style scoped>
-.dashboard { display: grid; gap: 1rem; max-width: 1540px; margin-inline: auto; }
-.dashboard > :deep(.dash-header) { margin-bottom: .75rem; }
+.dashboard { display: grid; gap: 1rem; max-width: var(--admin-content-width); margin-inline: auto; }
+.dashboard > :deep(.dash-header) { margin-bottom: .5rem; }
 
 .kpis { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .kpi-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.2rem; letter-spacing: -.02em; }

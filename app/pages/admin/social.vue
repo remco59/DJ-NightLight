@@ -128,21 +128,16 @@ async function save(action: 'schedule' | 'draft') {
 
 <template>
   <div class="social-page">
-    <header class="page-header">
-      <div>
-        <p class="eyebrow">Content</p>
-        <h1>Social</h1>
-        <p class="intro">Wat er de deur uit gaat: geplande posts, wat al live staat en wat opnieuw moet.</p>
-      </div>
-      <div class="header-actions">
+    <AdminPageHeader eyebrow="Content" title="Social" description="Wat er de deur uit gaat: geplande posts, wat al live staat en wat opnieuw moet.">
+      <template #actions>
         <button class="quiet-button" type="button" :disabled="pending" @click="refresh()">
           <Icon name="lucide:refresh-cw" aria-hidden="true" /> Vernieuwen
         </button>
         <NuxtLink class="primary-button" to="/admin/post-generator">
           <Icon name="lucide:plus" aria-hidden="true" /> Nieuwe post
         </NuxtLink>
-      </div>
-    </header>
+      </template>
+    </AdminPageHeader>
 
     <section class="stats" aria-label="Overzicht">
       <article><p>Gepland</p><strong>{{ stats.scheduled }}</strong></article>
@@ -263,16 +258,11 @@ async function save(action: 'schedule' | 'draft') {
 </template>
 
 <style scoped>
-.social-page { max-width: 1300px; margin: 0 auto; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.5rem; }
-.eyebrow { margin: 0 0 .6rem; color: #c9b2df; font-size: .72rem; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; }
-h1 { margin: 0; font-size: clamp(3rem, 6vw, 5.2rem); line-height: .95; letter-spacing: -.04em; }
-.intro { margin: 1rem 0 0; color: #9890a1; }
-.header-actions { display: flex; gap: .6rem; }
+.social-page { max-width: var(--admin-content-width); margin: 0 auto; }
 button, input, textarea { font: inherit; color: inherit; }
 .quiet-button, .small-button, .icon-button, .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border: 1px solid #312b38; border-radius: .65rem; background: #151219; cursor: pointer; text-decoration: none; }
 .quiet-button, .primary-button { padding: .6rem .9rem; font-size: .85rem; }
-.primary-button { border-color: #7c5cd6; background: #7c5cd6; color: #fff; }
+.primary-button { border-color: var(--button-primary-bg); background: var(--button-primary-bg); color: var(--button-primary-fg); font-weight: 700; }
 .small-button { padding: .35rem .65rem; font-size: .76rem; }
 .small-button.danger { color: #f0a3b0; }
 .icon-button { width: 2.2rem; height: 2.2rem; padding: 0; }
@@ -312,6 +302,5 @@ td { padding: .8rem 1rem; border-top: 1px solid #1f1b24; vertical-align: top; }
 textarea, input[type="datetime-local"] { width: 100%; padding: .6rem .75rem; border: 1px solid #2a2530; border-radius: .6rem; background: #151119; color-scheme: dark; resize: vertical; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 720px) {
-  .page-header { flex-direction: column; }
 }
 </style>

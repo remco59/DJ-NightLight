@@ -424,18 +424,14 @@ const suppressionGroups = computed(() => {
 
 <template>
   <div class="page">
-    <header class="header">
-      <div>
-        <h2>E-mails</h2>
-        <p>Beheer templates, automatiseringen, uitzonderingen en verzendgeschiedenis vanuit één communicatiecentrum.</p>
-      </div>
-      <div class="header-actions">
+    <AdminSectionHeader icon="lucide:mail" title="E-mails" description="Beheer templates, automatiseringen, uitzonderingen en verzendgeschiedenis vanuit één communicatiecentrum.">
+      <template #actions>
         <span class="provider" :class="{ ok: data?.providerConfigured }">
           {{ data?.providerConfigured ? 'Provider klaar' : 'Provider ontbreekt' }}
         </span>
         <NuxtLink class="settings-link" to="/admin/settings/resend">Providerinstellingen</NuxtLink>
-      </div>
-    </header>
+      </template>
+    </AdminSectionHeader>
 
     <nav class="tabs" aria-label="E-mailbeheer">
       <button :class="{ active: activeTab === 'templates' }" type="button" @click="activeTab = 'templates'">Templates</button>
@@ -652,10 +648,10 @@ const suppressionGroups = computed(() => {
 </template>
 
 <style scoped>
-.page { max-width: 1480px; margin: 0 auto; padding-bottom: 3rem; }
-.header, .header-actions, .editor-head, .row-actions, .test-send, .section-intro, .suppression-create, .preview-toolbar, .provider-state { display: flex; gap: .8rem; align-items: center; }
-.header, .editor-head, .section-intro { justify-content: space-between; align-items: flex-start; }
-header h2 { margin: .2rem 0; font-size:clamp(1.5rem,3vw,2rem); letter-spacing: -.045em; }
+.page { padding-bottom: 3rem; }
+.editor-head, .row-actions, .test-send, .section-intro, .suppression-create, .preview-toolbar, .provider-state { display: flex; gap: .8rem; align-items: center; }
+.editor-head, .section-intro { justify-content: space-between; align-items: flex-start; }
+
 h2, h3 { margin: 0; }
 p, small, span { color: #958d9e; }
 button, input, textarea, select { border: 1px solid #302a36; border-radius: .65rem; background: #151219; color: #fff; }
@@ -791,7 +787,7 @@ dt { color: #7e7585; font-size: .72rem; } dd { margin: 0; color: #ddd7e1; }
   .delivery-detail { position: static; }
 }
 @media (max-width: 850px) {
-  .header, .section-intro { display: grid; }
+  .section-intro { display: grid; }
   .template-workspace { grid-template-columns: 1fr; }
   .template-sidebar, .preview-panel { position: static; grid-column: auto; max-height: none; }
   .template-group button { min-height: 52px; }
@@ -806,7 +802,7 @@ dt { color: #7e7585; font-size: .72rem; } dd { margin: 0; color: #ddd7e1; }
   .automation-timing { display: none; }
 }
 @media (max-width: 560px) {
-  .header-actions, .test-send, .row-actions, .timing-card > div:first-child { align-items: stretch; flex-direction: column; }
+  .test-send, .row-actions, .timing-card > div:first-child { align-items: stretch; flex-direction: column; }
   .brand-strip { grid-template-columns: auto 1fr; }
   .brand-strip > button { grid-column: 1 / -1; }
   .timing-controls { grid-template-columns: 1fr 1fr; }

@@ -208,13 +208,14 @@ useSeoMeta({ title: 'Video-editor — DJ NightLight', robots: 'noindex, nofollow
 
 <template>
   <div class="page">
-    <header class="header">
-      <div>
-        <p class="crumb">Content / Video-editor</p>
-        <h1>Videoprojecten</h1>
-        <p class="subtitle">Reels, Stories en terugblikken op een timeline, met NightLight motion graphics.</p>
-      </div>
-    </header>
+    <AdminPageHeader eyebrow="Content" title="Videoprojecten" description="Reels, Stories en terugblikken op een timeline, met NightLight motion graphics.">
+      <template #actions>
+        <button class="primary" type="button" @click="openCreate">
+          <Icon name="lucide:plus" aria-hidden="true" />
+          Nieuw project
+        </button>
+      </template>
+    </AdminPageHeader>
 
     <section class="toolbar" aria-label="Videoprojecten filteren">
       <label class="search-control">
@@ -245,11 +246,6 @@ useSeoMeta({ title: 'Video-editor — DJ NightLight', robots: 'noindex, nofollow
           <option value="name">Naam A-Z</option>
         </select>
       </label>
-
-      <button class="primary new-project-button" type="button" @click="openCreate">
-        <Icon name="lucide:plus" aria-hidden="true" />
-        Nieuw project
-      </button>
     </section>
 
     <p v-if="message" class="message" role="status">{{ message }}</p>
@@ -444,23 +440,14 @@ useSeoMeta({ title: 'Video-editor — DJ NightLight', robots: 'noindex, nofollow
 
 <style scoped>
 .page {
-  width: min(100%, 1600px);
+  width: min(100%, var(--admin-content-width));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 1.4rem;
 }
 
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.25rem;
-}
-
 .crumb,
-.subtitle,
 small {
   margin: 0;
   color: #918999;
@@ -470,20 +457,13 @@ small {
   font-size: .85rem;
 }
 
-h1 {
-  margin: .25rem 0 .15rem;
-  font-size: clamp(2.15rem, 4vw, 3.35rem);
-  letter-spacing: -.04em;
-  line-height: 1;
-}
-
 h2 {
   margin: 0;
 }
 
 .toolbar {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(150px, 185px) minmax(160px, 210px) auto;
+  grid-template-columns: minmax(260px, 1fr) minmax(150px, 185px) minmax(160px, 210px);
   gap: .7rem;
   align-items: stretch;
 }
@@ -539,26 +519,21 @@ h2 {
   padding: .75rem 1.1rem;
   border: 0;
   border-radius: .75rem;
-  background: linear-gradient(135deg, #6d28d9, #8b3cf2);
-  color: #fff;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: 0 8px 28px rgba(124, 58, 237, .16);
 }
 
 .primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  box-shadow: 0 0 0 4px rgba(157, 92, 255, .22);
 }
 
 .primary:disabled,
 button:disabled {
   cursor: not-allowed;
   opacity: .55;
-}
-
-.new-project-button {
-  min-width: 175px;
 }
 
 .message {
@@ -1153,10 +1128,6 @@ button:disabled {
   .toolbar {
     grid-template-columns: minmax(240px, 1fr) minmax(150px, 190px) minmax(160px, 200px);
   }
-
-  .new-project-button {
-    grid-column: 3;
-  }
 }
 
 @media (max-width: 980px) {
@@ -1170,10 +1141,6 @@ button:disabled {
 
   .search-control {
     grid-column: 1 / -1;
-  }
-
-  .new-project-button {
-    grid-column: auto;
   }
 
   .render-row {
@@ -1196,16 +1163,11 @@ button:disabled {
 }
 
 @media (max-width: 680px) {
-  .header {
-    align-items: stretch;
-  }
-
   .toolbar {
     grid-template-columns: 1fr;
   }
 
-  .search-control,
-  .new-project-button {
+  .search-control {
     grid-column: auto;
   }
 

@@ -335,20 +335,17 @@ async function rotateIcs() {
 
 <template>
   <div class="calendar-page">
-    <header class="page-header">
-      <div>
-        <p class="eyebrow">Planning</p>
-        <h1>Agenda</h1>
-        <p class="intro">Bekijk al je boekingen, beheer je planning en houd overzicht over alle gigs.</p>
-      </div>
-      <button v-if="canManageIntegrations" class="integration-button" type="button" @click="drawerOpen = true">
-        <Icon name="lucide:plug-zap" aria-hidden="true" />
-        <span>Integraties</span>
-        <span class="connection-dot" :class="{ ok: integrationData?.credentialsConfigured }" />
-        <span class="connection-copy">{{ integrationData?.credentialsConfigured ? 'Google verbonden' : 'ICS beschikbaar' }}</span>
-        <Icon name="lucide:chevron-right" aria-hidden="true" />
-      </button>
-    </header>
+    <AdminPageHeader eyebrow="Planning" title="Agenda" description="Bekijk al je boekingen, beheer je planning en houd overzicht over alle gigs.">
+      <template v-if="canManageIntegrations" #actions>
+        <button class="integration-button" type="button" @click="drawerOpen = true">
+          <Icon name="lucide:plug-zap" aria-hidden="true" />
+          <span>Integraties</span>
+          <span class="connection-dot" :class="{ ok: integrationData?.credentialsConfigured }" />
+          <span class="connection-copy">{{ integrationData?.credentialsConfigured ? 'Google verbonden' : 'ICS beschikbaar' }}</span>
+          <Icon name="lucide:chevron-right" aria-hidden="true" />
+        </button>
+      </template>
+    </AdminPageHeader>
 
     <div class="agenda-layout">
     <section class="calendar-shell">
@@ -604,11 +601,7 @@ async function rotateIcs() {
 .social-panel li strong { overflow: hidden; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
 .social-panel li small { color: #8f8798; font-size: .72rem; }
 .panel-empty { margin: 0; color: #8f8798; font-size: .82rem; }
-.calendar-page { max-width: 1500px; margin: 0 auto; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.5rem; }
-.eyebrow { margin: 0 0 .6rem; color: #c9b2df; font-size: .72rem; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; }
-h1 { margin: 0; font-size: clamp(3rem, 6vw, 5.2rem); line-height: .95; letter-spacing: -.04em; }
-.intro { margin: 1rem 0 0; color: #9890a1; }
+.calendar-page { max-width: var(--admin-content-width); margin: 0 auto; }
 button, input, select { font: inherit; }
 button { color: inherit; }
 .integration-button, .icon-button, .quiet-button, .small-button { border: 1px solid #312b38; background: #151219; }
@@ -730,7 +723,6 @@ button { color: inherit; }
 }
 @media (max-width: 800px) {
   .calendar-page { margin: 0 -.35rem; }
-  .page-header { display: grid; padding: 0 .35rem; }
   .integration-button { width: 100%; }
   .toolbar { align-items: stretch; flex-direction: column; }
   .navigation { display: grid; grid-template-columns: auto 1fr auto; }
@@ -742,7 +734,6 @@ button { color: inherit; }
   .year-view { grid-template-columns: repeat(2, minmax(260px, 1fr)); min-width: 560px; }
 }
 @media (max-width: 560px) {
-  h1 { font-size: 3rem; }
   .connection-copy { display: none; }
   .drawer { width: 100vw; }
   .split-actions { grid-template-columns: 1fr; }

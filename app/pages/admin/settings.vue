@@ -40,7 +40,7 @@ onMounted(centerActiveItems)
 <template>
   <div class="settings-shell">
     <header class="settings-head">
-      <h1>Instellingen</h1>
+      <AdminPageHeader eyebrow="Beheer" title="Instellingen" />
 
       <template v-if="sectionCount > 1">
         <nav ref="groupsNav" class="settings-groups" aria-label="Instellingen categorieën">
@@ -80,9 +80,9 @@ onMounted(centerActiveItems)
 </template>
 
 <style scoped>
-.settings-shell{max-width:1180px;margin-inline:auto;padding-bottom:4rem}
+.settings-shell{max-width:var(--admin-content-width);margin-inline:auto;padding-bottom:4rem}
 .settings-head{margin-bottom:1.4rem}
-.settings-head h1{margin:0 0 .9rem;font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-.04em}
+.settings-head>.admin-page-header{margin-bottom:1rem}
 .settings-groups{display:flex;gap:.5rem;flex-wrap:wrap}
 .settings-groups a{display:inline-flex;white-space:nowrap;flex:0 0 auto;align-items:center;min-height:2.65rem;padding:.6rem 1rem;border:1px solid var(--border-strong);border-radius:.72rem;background:#0d0b10;color:#cfc6d6;font-size:.82rem;font-weight:760;text-decoration:none}
 .settings-groups a:hover{border-color:#583c78;color:#fff}

@@ -99,6 +99,8 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
 
 <style scoped>
 .admin-shell {
+  /* One content width for every admin page, so page edges line up when switching pages. */
+  --admin-content-width: 1180px;
   min-height: 100vh;
   background: #0a090d;
   color: var(--text);

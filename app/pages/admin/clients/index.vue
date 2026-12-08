@@ -74,17 +74,14 @@ useSeoMeta({ title: 'Klanten — DJ NightLight', robots: 'noindex, nofollow' })
 
 <template>
   <div class="entity-page">
-    <header class="page-header">
-      <div>
-        <p class="eyebrow">Relaties</p>
-        <h1>Klanten</h1>
-        <p>Personen en bedrijven die NightLight boeken.</p>
-      </div>
-      <button class="with-icon primary" type="button" @click="showCreate = !showCreate">
+    <AdminPageHeader eyebrow="Relaties" title="Klanten" description="Personen en bedrijven die NightLight boeken.">
+      <template #actions>
+        <button class="with-icon primary" type="button" @click="showCreate = !showCreate">
         <Icon :name="showCreate ? 'lucide:x' : 'lucide:plus'" aria-hidden="true" />
         {{ showCreate ? 'Sluiten' : 'Nieuwe klant' }}
       </button>
-    </header>
+      </template>
+    </AdminPageHeader>
 
     <form v-if="showCreate" class="editor-card" @submit.prevent="createClient">
       <h2>Nieuwe klant</h2>
@@ -165,10 +162,7 @@ useSeoMeta({ title: 'Klanten — DJ NightLight', robots: 'noindex, nofollow' })
 </template>
 
 <style scoped>
-.entity-page { max-width: 1050px; margin-inline: auto; }
-.page-header { display:flex; justify-content:space-between; align-items:end; gap:1rem; margin-bottom:1.5rem; }
-h1 { margin:.2rem 0; font-size:clamp(2.5rem,6vw,4rem); letter-spacing:-.04em; }
-.page-header p:last-child { margin:0; color:var(--text-subtle); }
+.entity-page { max-width: var(--admin-content-width); margin-inline: auto; }
 .primary { border:0; border-radius:.7rem; padding:.75rem 1rem; background:var(--button-primary-bg); color:var(--button-primary-fg); font-weight:800; cursor:pointer; }
 .editor-card { margin-bottom:1.2rem; padding:1.3rem; border:1px solid var(--border); border-radius:1rem; background:var(--surface-card); }
 .editor-card h2 { margin-top:0; }
@@ -195,5 +189,5 @@ input, select, textarea { width:100%; border:1px solid var(--border-strong); bor
 .copy span,.count { color:#817a8b; font-size:.8rem; }
 .empty { padding:2rem; border:1px dashed #302a38; border-radius:1rem; color:#817a8b; }
 .error { color:#ff9c9c; }
-@media(max-width:650px){.page-header{align-items:start;flex-direction:column}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.toolbar{align-items:stretch;flex-direction:column}.row{grid-template-columns:2.6rem minmax(0,1fr)}.count{grid-column:2}.primary{width:100%}}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.toolbar{align-items:stretch;flex-direction:column}.row{grid-template-columns:2.6rem minmax(0,1fr)}.count{grid-column:2}.primary{width:100%}}
 </style>

@@ -98,13 +98,7 @@ async function startUpdate() {
 
 <template>
   <section id="updates" class="card updates">
-    <div class="head">
-      <div>
-        <p class="eyebrow">Onderhoud</p>
-        <h2>Software-updates</h2>
-        <p>Controleer GitHub op een nieuwe versie van NightLight en werk de server in één keer bij. Tijdens het opnieuw bouwen toont de website een onderhoudspagina.</p>
-      </div>
-    </div>
+    <AdminSectionHeader icon="lucide:download" title="Software-updates" description="Controleer GitHub op een nieuwe versie van NightLight en werk de server in één keer bij. Tijdens het opnieuw bouwen toont de website een onderhoudspagina." />
 
     <p v-if="!data?.available" class="notice">
       Updates vanuit de instellingen zijn alleen beschikbaar op de server-installatie (Unraid) met de updater-container en een ingestelde <code>UPDATER_TOKEN</code>.
@@ -234,8 +228,8 @@ async function startUpdate() {
 
 <style scoped>
 .updates{margin-top:1.5rem;padding:1.35rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface-card);scroll-margin-top:1rem}
-.head h2{margin:.15rem 0 .3rem}
-.head p:last-child{max-width:48rem;margin:0;color:var(--text-subtle);font-size:.85rem;line-height:1.55}
+
+
 .notice{margin:1rem 0 0;padding:.85rem;border:1px solid var(--border);border-radius:.8rem;background:var(--surface-input);color:var(--text-muted);font-size:.85rem;line-height:1.5}
 .notice.error{border-color:#5a2a2a;color:#ff9d9d}
 .notice code{color:var(--text)}
