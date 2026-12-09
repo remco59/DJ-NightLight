@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 import { gigEndFromDuration } from '~~/shared/gig-duration'
 import { nightDate, nightNote } from '~~/shared/night-date'
 import { leadFollowUp } from '~~/shared/lead-followup'
+import { gigBillingLabels, type GigBillingState } from '~~/shared/gig-billing'
 import { apiErrorMessage } from '~/utils/api-error'
 import { gigStatusLabels, labelFor } from '~~/shared/labels'
 
@@ -23,7 +24,7 @@ type GigRow = {
   startsAt:string|null; endsAt:string|null; fee:string|null; currency:string; publicVisibility:boolean;
   clientId:string|null; venueId:string|null; clientFirstName:string|null; clientLastName:string|null;
   clientCompanyName:string|null; venueName:string|null; venueCity:string|null; assignedUserId:string|null;
-  createdAt:string; lastContactedAt:string|null; followUpAt:string|null
+  createdAt:string; lastContactedAt:string|null; followUpAt:string|null; billing?:GigBillingState|null
 }
 type GigListResponse = { gigs:GigRow[]; options:{clients:ClientOption[];venues:VenueOption[];djs:DjOption[];eventTypes:string[]} }
 
@@ -621,7 +622,7 @@ useSeoMeta({title:'Gigs — DJ NightLight',robots:'noindex, nofollow'})
           <div class="main">
             <div class="title-line"><strong class="gig-title">{{item.gig.title}}</strong><span v-if="referenceBadge(item.gig.id)" class="reference-badge" :data-kind="reference?.kind"><Icon v-if="reference?.kind==='now'" name="lucide:calendar-clock" aria-hidden="true" />{{referenceBadge(item.gig.id)}}</span></div>
             <span class="meta">{{rowClient(item.gig)}} · {{item.gig.venueName||'Geen locatie'}}</span>
-            <div class="chip-line"><AdminStatusChip kind="gig" :status="item.gig.status" /><AdminStatusChip v-if="followUpState(item.gig)" kind="followup" :status="followUpState(item.gig)!" /><span class="dot" aria-hidden="true">•</span><span class="visibility" :data-public="item.gig.publicVisibility">{{item.gig.publicVisibility?'Publiek':'Privé'}}</span></div>
+            <div class="chip-line"><AdminStatusChip kind="gig" :status="item.gig.status" /><AdminStatusChip v-if="followUpState(item.gig)" kind="followup" :status="followUpState(item.gig)!" /><AdminStatusChip v-if="item.gig.billing" kind="billing" :status="item.gig.billing" :title="`Factuurstatus: ${gigBillingLabels[item.gig.billing]}`" /><span class="dot" aria-hidden="true">•</span><span class="visibility" :data-public="item.gig.publicVisibility">{{item.gig.publicVisibility?'Publiek':'Privé'}}</span></div>
           </div>
           <div class="right"><strong>{{money(item.gig.fee,item.gig.currency)}}</strong><span>{{formatTime(item.gig.startsAt)}}</span><small v-if="nightNote(item.gig.startsAt)" class="night-note">{{nightNote(item.gig.startsAt)}}</small></div>
           <Icon class="chevron" name="lucide:chevron-right" aria-hidden="true" />
