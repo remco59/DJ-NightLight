@@ -1,5 +1,7 @@
-import { and, asc, desc, eq, gte, ilike, isNull, lt, lte, or } from 'drizzle-orm'
-import { clients, gigs, users, venues } from '../../../../db/schema'
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, or } from 'drizzle-orm'
+import { clients, gigs, invoices, quotes, users, venues } from '../../../../db/schema'
+import { todayInAmsterdam } from '../../../../shared/dates'
+import { gigBillingState, type GigBillingInput, type GigBillingState } from '../../../../shared/gig-billing'
 import { gigStatuses } from '../../../../shared/gig-rules'
 import { db } from '../../../utils/db'
 import { requireStaff } from '../../../utils/require-staff'
@@ -84,6 +86,28 @@ export default defineEventHandler(async (event) => {
     .orderBy(sortOrder, desc(gigs.createdAt))
 
   const canManage = user.role === 'owner' || user.role === 'manager'
+
+  // One compact billing status per gig (quote → invoice → paid). Finance is for owners and managers only.
+  const billing = new Map<string, GigBillingState | null>()
+  if (canManage && rows.length) {
+    const gigIds = rows.map(row => row.id)
+    const [quoteRows, invoiceRows] = await Promise.all([
+      db.select({ gigId: quotes.gigId, status: quotes.status, validUntil: quotes.validUntil, reservationPaidAt: quotes.reservationPaidAt, createdAt: quotes.createdAt })
+        .from(quotes).where(inArray(quotes.gigId, gigIds)),
+      db.select({ gigId: invoices.gigId, status: invoices.status, paymentStatus: invoices.paymentStatus, dueDate: invoices.dueDate })
+        .from(invoices).where(inArray(invoices.gigId, gigIds)),
+    ])
+    const today = todayInAmsterdam(now)
+    for (const row of rows) {
+      const input: GigBillingInput = {
+        gigStatus: row.status,
+        gigPassed: Boolean(row.startsAt && row.startsAt < now),
+        quotes: quoteRows.filter(quote => quote.gigId === row.id),
+        invoices: invoiceRows.filter(invoice => invoice.gigId === row.id),
+      }
+      billing.set(row.id, gigBillingState(input, today))
+    }
+  }
   const clientOptions = canManage
     ? await db.select({ id: clients.id, type: clients.type, firstName: clients.firstName, lastName: clients.lastName, companyName: clients.companyName }).from(clients).orderBy(asc(clients.companyName), asc(clients.lastName), asc(clients.firstName))
     : []
@@ -97,7 +121,7 @@ export default defineEventHandler(async (event) => {
   const eventTypes = [...new Set(rows.map(row => row.eventType).filter((value): value is string => Boolean(value)))].sort()
 
   return {
-    gigs: rows,
+    gigs: rows.map(row => ({ ...row, billing: billing.get(row.id) ?? null })),
     options: {
       clients: clientOptions,
       venues: venueOptions,
