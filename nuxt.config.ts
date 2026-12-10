@@ -71,6 +71,10 @@ export default defineNuxtConfig({
     // Optional read-only folder whose files are linked into the media library without copying. Empty disables it.
     storageLibrary: process.env.NUXT_STORAGE_LIBRARY || '',
     storageBackups: process.env.NUXT_STORAGE_BACKUPS || `${defaultStorageRoot}/backups`,
+    // Driving distance for kilometres (OSRM). Empty uses the public demo server; point it at your own OSRM for heavy use.
+    routing: {
+      osrmUrl: process.env.NUXT_ROUTING_OSRM_URL || '',
+    },
     // Self-update sidecar (docker-compose.unraid.yml → updater). Empty disables updates.
     updater: {
       url: process.env.NUXT_UPDATER_URL || '',

@@ -42,6 +42,8 @@ tags:
     description: Back office (ingelogde medewerkers)
   - name: admin/media
     description: Back office (ingelogde medewerkers)
+  - name: admin/mileage
+    description: Back office (ingelogde medewerkers)
   - name: admin/oauth
     description: Back office (ingelogde medewerkers)
   - name: admin/oauth-connections
@@ -5569,6 +5571,138 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/admin/mileage/missing:
+    get:
+      operationId: getAdminMileageMissing
+      tags:
+        - admin/mileage
+      description: "A proposal for every booked gig that has no trip yet: the route by car there and back from the company address. Nothing is saved here; the owner checks the list, adjusts the kilometres and then registers it."
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+        - manager
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: postAdminMileageMissing
+      tags:
+        - admin/mileage
+      description: Registers the checked trips from the proposal in one go. A gig that has a trip by now is skipped, so nothing is counted twice.
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+        - manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kmRateCents:
+                  type: integer
+                  minimum: 0
+                  maximum: 500
+                items:
+                  minItems: 1
+                  maxItems: 500
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      gigId:
+                        type: string
+                        format: uuid
+                        pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                      spentOn:
+                        type: string
+                        format: date
+                        pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                      kilometers:
+                        type: number
+                        minimum: 0.1
+                        maximum: 5000
+                      description:
+                        default: ""
+                        type: string
+                        maxLength: 300
+                    required:
+                      - gigId
+                      - spentOn
+                      - kilometers
+              required:
+                - kmRateCents
+                - items
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /api/admin/mileage/route:
+    post:
+      operationId: postAdminMileageRoute
+      tags:
+        - admin/mileage
+      description: Overrides the company address.
+      security:
+        - staffSession: []
+      x-roles:
+        - owner
+        - manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                gigId:
+                  anyOf:
+                    - type: string
+                      format: uuid
+                      pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                    - type: "null"
+                from:
+                  type: string
+                  maxLength: 500
+                to:
+                  type: string
+                  maxLength: 500
+                roundTrip:
+                  default: true
+                  type: boolean
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/Unprocessable"
   /api/admin/oauth-connections/{clientId}:

@@ -118,7 +118,7 @@ useSeoMeta({ title: 'Financiën — DJ NightLight', robots: 'noindex, nofollow' 
       </section>
 
       <section class="card">
-        <h2>Kilometertarief</h2>
+        <h2>Kilometers</h2>
         <p class="muted">Het standaardtarief voor nieuwe ritten. Pas het aan als het wettelijke of afgesproken tarief wijzigt; eerdere ritten blijven op hun eigen tarief staan.</p>
         <form v-if="isOwner" class="rate-form" @submit.prevent="saveRate">
           <label>Per kilometer (€)<input v-model="rate" inputmode="decimal"></label>
@@ -126,6 +126,7 @@ useSeoMeta({ title: 'Financiën — DJ NightLight', robots: 'noindex, nofollow' 
         </form>
         <p v-else class="rate-value">{{ money(data.kmRateCents) }} per kilometer</p>
         <p v-if="rateMessage" class="muted" role="status">{{ rateMessage }}</p>
+        <AdminMileageBackfill :km-rate-cents="data.kmRateCents" @saved="refresh" />
       </section>
     </div>
 
