@@ -193,7 +193,7 @@ tfoot th, tfoot td { border-bottom: 0; font-weight: 800; }
 .rate-value { margin: 0; font-size: 1.2rem; font-weight: 800; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .primary, .secondary { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .5rem 1.1rem; border: 1px solid transparent; border-radius: .7rem; font-weight: 800; cursor: pointer; }
-.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); }
+.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); box-shadow: var(--button-primary-glow); }
 .secondary { border-color: var(--border-strong); background: var(--button-secondary-bg); color: var(--button-secondary-fg); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .expense-list { display: grid; margin: 0; padding: 0; list-style: none; }

@@ -842,8 +842,9 @@ useSeoMeta({ title: 'Website-inhoud — DJ NightLight', robots: 'noindex, nofoll
 
 .primary-button {
   border: 0;
-  background: #fff;
-  color: #09080b;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+  box-shadow: var(--button-primary-glow);
 }
 
 .primary-button:disabled {

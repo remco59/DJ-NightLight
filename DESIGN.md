@@ -17,6 +17,8 @@ colors:
   text-subtle: "#9a93a4"
   button-primary-bg: "#ffffff"
   button-primary-fg: "#09080b"
+  button-admin-primary-bg: "linear-gradient(135deg, #a855f7, #7c3aed 55%, #6d28d9)"
+  button-admin-primary-fg: "#ffffff"
   button-secondary-bg: "#211c27"
   button-secondary-fg: "#eee9f2"
   button-danger-bg: "#2a1519"
@@ -90,8 +92,8 @@ components:
     padding: ".55rem .95rem"
     height: "2.6rem"
   button-admin-primary:
-    backgroundColor: "{colors.button-primary-bg}"
-    textColor: "{colors.button-primary-fg}"
+    backgroundColor: "{colors.button-admin-primary-bg}"
+    textColor: "{colors.button-admin-primary-fg}"
     rounded: "{rounded.md}"
     padding: ".55rem .95rem"
     height: "2.6rem"
@@ -135,7 +137,7 @@ Light is a recurring signature, used sparingly. A short gradient hairline fading
 **Key Characteristics:**
 - Dark only. `color-scheme: dark`; there is no light theme.
 - One accent hue (violet), used for glow, active state and hairlines, never as a large fill.
-- White pill as the single primary action, site-wide and in the back office.
+- White pill as the single primary action on the public site; in the back office the main action is a lit violet gradient button with a soft glow.
 - Heavy, tightly tracked Archivo for headlines; mono for metadata.
 - Tonal layering plus hairline borders for depth; shadows only on floating layers.
 - Focus is always visible (lavender outline), contrast is checked (4.5:1 minimum on raised surfaces).
@@ -253,7 +255,7 @@ A framed 1.2rem block with a violet radial highlight, a sweeping diagonal sheen 
 
 ### Do:
 - **Do** keep every surface in the violet-tinted dark ramp (#08080b to #17141c) and separate layers with a 1px hairline before reaching for a shadow.
-- **Do** make the primary action a white pill (public) or a white rounded rectangle (back office), with near-black text (#09080b).
+- **Do** make the primary action a white pill with near-black text (#09080b) on the public site, and a violet gradient button with white text and a soft violet glow in the back office (`--button-primary-bg`, `--button-primary-border`, `--button-primary-glow`).
 - **Do** set large type at weight 800, -0.04em, line-height 0.9 to 1; use `text-wrap: balance` on display titles.
 - **Do** put event facts (date, venue, counts) in the mono stack with tabular numerals.
 - **Do** end each eyebrow with the short violet gradient rule, and let it be the main place the accent shows up.

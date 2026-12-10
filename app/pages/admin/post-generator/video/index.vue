@@ -524,6 +524,7 @@ h2 {
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
+  box-shadow: var(--button-primary-glow);
 }
 
 .primary:hover:not(:disabled) {

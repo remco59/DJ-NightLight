@@ -110,7 +110,7 @@ useSeoMeta({ title: 'Voorwaarden — DJ NightLight', robots: 'noindex, nofollow'
 label{display:grid;gap:.35rem;color:var(--text-muted);font-size:.78rem}input,textarea{width:100%;border:1px solid var(--border-strong);border-radius:.6rem;padding:.68rem;background:var(--surface-input);color:var(--text);font:inherit}.mono{font-family:ui-monospace,monospace;font-size:.85rem;line-height:1.5}
 .tabs{display:flex;gap:.4rem}.tabs button{min-height:2.5rem;padding:.4rem .9rem;border:1px solid var(--border);border-radius:.55rem;background:transparent;color:var(--text-muted);cursor:pointer}.tabs button.active{color:var(--text);border-color:var(--border-strong)}
 .preview :deep(h2){margin:1.6rem 0 .5rem;font-size:1.15rem}.preview :deep(p),.preview :deep(li){line-height:1.6;color:var(--text-muted)}.preview :deep(ol){padding-left:1.3rem;display:grid;gap:.4rem}
-.primary,.secondary{border-radius:.7rem;padding:.75rem 1rem;font-weight:800;cursor:pointer}.primary{border:0;background:var(--button-primary-bg);color:var(--button-primary-fg)}.secondary{border:1px solid var(--border-strong);background:transparent;color:var(--text)}button:disabled{opacity:.5;cursor:not-allowed}
+.primary,.secondary{border-radius:.7rem;padding:.75rem 1rem;font-weight:800;cursor:pointer}.primary{border:0;background:var(--button-primary-bg);color:var(--button-primary-fg);box-shadow:var(--button-primary-glow)}.secondary{border:1px solid var(--border-strong);background:transparent;color:var(--text)}button:disabled{opacity:.5;cursor:not-allowed}
 .versions{display:grid;gap:.5rem;margin:0;padding:0;list-style:none}.versions li{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;color:var(--text-muted)}.message{color:#a49dab}
 @media(max-width:680px){.primary,.secondary{width:100%}}
 </style>

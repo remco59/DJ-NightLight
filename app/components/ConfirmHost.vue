@@ -44,7 +44,7 @@ function settle(value: 'confirm' | 'secondary' | null) {
 .confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1.4rem}
 .confirm-actions button{min-height:2.75rem;border:0;border-radius:.65rem;padding:.7rem 1rem;font-weight:800;cursor:pointer}
 .confirm-cancel{background:var(--button-secondary-bg);color:var(--button-secondary-fg)}
-.confirm-ok{background:var(--button-primary-bg);color:var(--button-primary-fg)}
+.confirm-ok{background:var(--button-primary-bg);color:var(--button-primary-fg);box-shadow:var(--button-primary-glow)}
 .confirm-ok.danger{background:var(--button-danger-bg);color:var(--button-danger-fg)}
 @media(max-width:520px){.confirm-actions{flex-direction:column-reverse}}
 </style>

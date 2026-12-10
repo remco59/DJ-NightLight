@@ -24,12 +24,13 @@
 .mh-btn:disabled { opacity: .45; cursor: not-allowed; }
 .mh-btn .iconify { width: 1.05em; height: 1.05em; }
 .mh-btn.primary {
-  border-color: var(--button-primary-bg);
+  border-color: var(--button-primary-border);
   background: var(--button-primary-bg);
   color: var(--button-primary-fg);
   font-weight: 700;
+  box-shadow: var(--button-primary-glow);
 }
-.mh-btn.primary:hover { border-color: #e6e0ee; background: #e6e0ee; color: var(--button-primary-fg); }
+.mh-btn.primary:hover { border-color: var(--button-primary-border); background: var(--button-primary-bg); filter: brightness(1.1); color: var(--button-primary-fg); box-shadow: var(--button-primary-glow); }
 .mh-btn.danger { border-color: #5a2a33; background: #1b0f13; color: #f39aa6; }
 .mh-btn.danger:hover { border-color: #83404c; background: #25131a; color: #ffc0c8; }
 .mh-btn.ghost { border-color: transparent; background: transparent; color: #b8b1c1; }

@@ -225,7 +225,7 @@ textarea{resize:vertical;line-height:1.5}
 .text-button{display:inline-flex;align-items:center;gap:.3rem;border:0;padding:0;background:transparent;color:#b9b2c2;cursor:pointer;font:inherit;font-size:.8rem}
 .text-button:disabled{opacity:.5;cursor:default}
 .primary,.secondary{border:0;border-radius:.65rem;padding:.72rem .9rem;font-weight:800;cursor:pointer}
-.primary{background:var(--button-primary-bg);color:var(--button-primary-fg)}
+.primary{background:var(--button-primary-bg);color:var(--button-primary-fg);box-shadow:var(--button-primary-glow)}
 .secondary{background:var(--button-secondary-bg);color:var(--button-secondary-fg)}
 .primary:disabled,.secondary:disabled{opacity:.55;cursor:default}
 .with-icon{display:inline-flex;align-items:center;gap:.4rem}

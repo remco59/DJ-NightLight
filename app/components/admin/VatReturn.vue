@@ -211,7 +211,7 @@ const deadline = computed(() => {
 .row { display: flex; gap: .4rem; }
 input[type='date'] { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--border-strong); border-radius: .65rem; background: var(--surface-input); color: var(--text); }
 .primary, .secondary { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .5rem 1.1rem; border: 1px solid transparent; border-radius: .7rem; font-weight: 800; cursor: pointer; }
-.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); }
+.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); box-shadow: var(--button-primary-glow); }
 .secondary { border-color: var(--border-strong); background: var(--button-secondary-bg); color: var(--button-secondary-fg); font-weight: 700; }
 button:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
 .error { color: #f3a7b2; }
