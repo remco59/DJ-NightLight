@@ -2388,11 +2388,12 @@ input[type='range'] {
 
   .mobile-export-button {
     padding: 0 .9rem;
-    border-color: var(--button-primary-bg);
+    border-color: var(--button-primary-border);
     background: var(--button-primary-bg);
     color: var(--button-primary-fg);
     font-size: .78rem;
     font-weight: 850;
+    box-shadow: var(--button-primary-glow);
   }
 
   .message {
@@ -3195,9 +3196,10 @@ input[type='range'] {
   }
 
   .export-action.primary {
-    border-color: var(--button-primary-bg);
+    border-color: var(--button-primary-border);
     background: var(--button-primary-bg);
     color: var(--button-primary-fg);
+    box-shadow: var(--button-primary-glow);
   }
 
   .export-count {

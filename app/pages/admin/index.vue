@@ -241,7 +241,7 @@ useSeoMeta({
 .welcome h1 { margin: 0; font-size: clamp(1.9rem, 3.2vw, 2.6rem); line-height: 1.1; letter-spacing: -.035em; }
 .welcome .name { background: linear-gradient(100deg, #c084fc, #9d5cff 60%, #8b5cf6); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .welcome p { margin: .55rem 0 0; color: #bdb6c7; font-size: 1.05rem; }
-.new-booking { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.25rem; padding: 0 1.5rem; border: 1px solid rgba(216, 180, 254, .35); border-radius: 1rem; background: linear-gradient(135deg, #a855f7, #7c3aed 55%, #6d28d9); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 .75rem 2rem -.5rem rgba(124, 58, 237, .7); color: #fff; font-size: 1rem; font-weight: 800; text-decoration: none; transition: transform .15s ease, box-shadow .15s ease, filter .15s ease; }
+.new-booking { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 3.25rem; padding: 0 1.5rem; border: 1px solid var(--button-primary-border); border-radius: 1rem; background: var(--button-primary-bg); box-shadow: var(--button-primary-glow); color: var(--button-primary-fg); font-size: 1rem; font-weight: 800; text-decoration: none; transition: transform .15s ease, box-shadow .15s ease, filter .15s ease; }
 .new-booking:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 1rem 2.5rem -.5rem rgba(124, 58, 237, .85); }
 .new-booking:active { transform: scale(.98); }
 .new-booking :deep(svg) { width: 1.2rem; height: 1.2rem; }

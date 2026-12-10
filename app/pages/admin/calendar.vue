@@ -695,7 +695,7 @@ button { color: inherit; }
 .copy-field input { border-radius: .6rem 0 0 .6rem; }
 .copy-field button { width: 2.6rem; border: 1px solid #352f3b; border-left: 0; border-radius: 0 .6rem .6rem 0; background: #19161e; cursor: pointer; }
 .split-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; margin-top: .6rem; }
-.primary-action, .sync-all { border: 0; border-radius: .6rem; padding: .7rem; background: var(--button-primary-bg); color: var(--button-primary-fg); font-weight: 750; cursor: pointer; }
+.primary-action, .sync-all { border: 0; border-radius: .6rem; padding: .7rem; background: var(--button-primary-bg); color: var(--button-primary-fg); font-weight: 750; cursor: pointer; box-shadow: var(--button-primary-glow); }
 .sync-all { display: flex; align-items: center; justify-content: center; gap: .45rem; margin-top: .65rem; width: 100%; }
 .settings-card { display: grid; gap: .75rem; }
 .settings-card label:not(.toggle-row) { display: grid; gap: .35rem; color: #bdb5c5; font-size: .78rem; }

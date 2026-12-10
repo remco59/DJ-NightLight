@@ -113,6 +113,6 @@ async function saveFields() {
 select{width:100%;min-height:2.75rem;border:1px solid var(--border-strong);border-radius:.6rem;padding:.6rem;background:var(--surface-input);color:var(--text)}
 .actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.4rem 0 .8rem}
 .primary,.secondary,.ghost{min-height:2.75rem;padding:.6rem 1rem;border-radius:.7rem;font:inherit;font-weight:700;cursor:pointer}
-.primary{border:0;background:var(--button-primary-bg);color:var(--button-primary-fg)}.secondary{border:0;background:var(--button-secondary-bg);color:var(--button-secondary-fg)}.ghost{border:1px solid var(--border-strong);background:transparent;color:var(--text)}
+.primary{border:0;background:var(--button-primary-bg);color:var(--button-primary-fg);box-shadow:var(--button-primary-glow)}.secondary{border:0;background:var(--button-secondary-bg);color:var(--button-secondary-fg)}.ghost{border:1px solid var(--border-strong);background:transparent;color:var(--text)}
 button:disabled{opacity:.5;cursor:not-allowed}
 </style>

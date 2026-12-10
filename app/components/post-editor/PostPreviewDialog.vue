@@ -167,9 +167,10 @@ onBeforeUnmount(() => {
 }
 
 .action.primary {
-  border-color: var(--button-primary-bg);
+  border-color: var(--button-primary-border);
   background: var(--button-primary-bg);
   color: var(--button-primary-fg);
+  box-shadow: var(--button-primary-glow);
 }
 
 .action.primary:hover:not(:disabled) {

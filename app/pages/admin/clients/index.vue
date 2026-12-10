@@ -163,7 +163,7 @@ useSeoMeta({ title: 'Klanten — DJ NightLight', robots: 'noindex, nofollow' })
 
 <style scoped>
 .entity-page { max-width: var(--admin-content-width); margin-inline: auto; }
-.primary { border:0; border-radius:.7rem; padding:.75rem 1rem; background:var(--button-primary-bg); color:var(--button-primary-fg); font-weight:800; cursor:pointer; }
+.primary { border:0; border-radius:.7rem; padding:.75rem 1rem; background:var(--button-primary-bg); color:var(--button-primary-fg); font-weight:800; cursor:pointer; box-shadow: var(--button-primary-glow); }
 .editor-card { margin-bottom:1.2rem; padding:1.3rem; border:1px solid var(--border); border-radius:1rem; background:var(--surface-card); }
 .editor-card h2 { margin-top:0; }
 .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:.9rem; margin-bottom:1rem; }

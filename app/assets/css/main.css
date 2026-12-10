@@ -36,8 +36,12 @@
   --text-subtle: #9a93a4;
 
   /* Buttons: one primary style across the site and back office. */
-  --button-primary-bg: #fff;
-  --button-primary-fg: #09080b;
+  /* The main action in the back office: a lit violet gradient with a soft glow. The public site
+     keeps its white pills (.public-button). */
+  --button-primary-bg: linear-gradient(135deg, #a855f7, #7c3aed 55%, #6d28d9);
+  --button-primary-fg: #fff;
+  --button-primary-border: rgba(216, 180, 254, .35);
+  --button-primary-glow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 .6rem 1.6rem -.5rem rgba(124, 58, 237, .7);
   --button-secondary-bg: #211c27;
   --button-secondary-fg: #eee9f2;
   --button-danger-bg: #2a1519;

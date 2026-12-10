@@ -262,7 +262,7 @@ async function save(action: 'schedule' | 'draft') {
 button, input, textarea { font: inherit; color: inherit; }
 .quiet-button, .small-button, .icon-button, .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border: 1px solid #312b38; border-radius: .65rem; background: #151219; cursor: pointer; text-decoration: none; }
 .quiet-button, .primary-button { padding: .6rem .9rem; font-size: .85rem; }
-.primary-button { border-color: var(--button-primary-bg); background: var(--button-primary-bg); color: var(--button-primary-fg); font-weight: 700; }
+.primary-button { border-color: var(--button-primary-border); background: var(--button-primary-bg); color: var(--button-primary-fg); font-weight: 700; box-shadow: var(--button-primary-glow); }
 .small-button { padding: .35rem .65rem; font-size: .76rem; }
 .small-button.danger { color: #f0a3b0; }
 .icon-button { width: 2.2rem; height: 2.2rem; padding: 0; }

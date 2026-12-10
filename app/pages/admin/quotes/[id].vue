@@ -349,7 +349,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: .65; }
 .save-bar > span { color: var(--text-muted); font-size: .88rem; }
 .save-bar > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 .primary, .secondary, .primary-link { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem 1.1rem; border: 1px solid transparent; border-radius: .7rem; font-weight: 800; cursor: pointer; text-decoration: none; }
-.primary, .primary-link { background: var(--button-primary-bg); color: var(--button-primary-fg); }
+.primary, .primary-link { background: var(--button-primary-bg); color: var(--button-primary-fg); box-shadow: var(--button-primary-glow); }
 .secondary { border-color: var(--border-strong); background: var(--button-secondary-bg); color: var(--button-secondary-fg); }
 .danger-text { min-height: 2.75rem; padding: .5rem .8rem; border: 0; background: none; color: #f3a7b2; font-weight: 700; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }

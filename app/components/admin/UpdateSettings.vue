@@ -271,10 +271,10 @@ async function startUpdate() {
 .older-count{display:block;margin-top:.5rem;color:var(--text-subtle);font-size:.72rem}
 .busy-notice{border-color:#66490d;color:#f4bd43}
 .actions{display:flex;flex-direction:column;align-items:center;gap:.7rem;margin-top:1rem}
-button{border:0;border-radius:.8rem;padding:.78rem 1rem;background:#fff;color:#09080b;font-weight:800;cursor:pointer}
+button{border:0;border-radius:.8rem;padding:.78rem 1rem;background:var(--button-primary-bg);color:var(--button-primary-fg);box-shadow:var(--button-primary-glow);font-weight:800;cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.55}
 button.ghost{border:1px solid var(--border-strong);background:transparent;color:var(--text)}
-.primary-update{display:flex;justify-content:center;gap:.55rem;width:100%;background:linear-gradient(90deg,#7238ef,#9b56ff);color:#fff;font-size:.92rem;box-shadow:0 7px 24px rgba(121,64,240,.16)}
+.primary-update{display:flex;justify-content:center;gap:.55rem;width:100%;background:var(--button-primary-bg);color:var(--button-primary-fg);font-size:.92rem;box-shadow:var(--button-primary-glow)}
 .primary-update span,.recheck span{font-size:1.15rem;line-height:1}
 .recheck{display:flex;justify-content:center;gap:.55rem;min-width:15rem}
 .action-message{color:var(--text-muted);font-size:.8rem;text-align:center}

@@ -203,7 +203,7 @@ input, select { width: 100%; min-height: 2.75rem; padding: .6rem .75rem; border:
 .actions { display: flex; align-items: center; gap: .6rem; margin-top: 1.25rem; }
 .spacer { flex: 1; }
 .primary, .secondary { min-height: 2.75rem; padding: .5rem 1.1rem; border: 1px solid transparent; border-radius: .7rem; font-weight: 800; cursor: pointer; }
-.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); }
+.primary { background: var(--button-primary-bg); color: var(--button-primary-fg); box-shadow: var(--button-primary-glow); }
 .secondary { border-color: var(--border-strong); background: var(--button-secondary-bg); color: var(--button-secondary-fg); }
 .danger-text { min-height: 2.75rem; border: 0; background: none; color: #f3a7b2; font-weight: 700; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
