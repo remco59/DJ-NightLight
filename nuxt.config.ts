@@ -79,9 +79,9 @@ export default defineNuxtConfig({
     session: {
       password: process.env.NUXT_SESSION_PASSWORD || '',
       // Without a maxAge the cookie is a browser-session cookie and staff get logged out whenever the
-      // browser (or a phone's background tab) closes. Keep staff signed in for 30 days; "log out on all
+      // browser (or a phone's background tab) closes. Keep staff signed in for 90 days; "log out on all
       // devices" (sessionVersion) still revokes sessions immediately.
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: 60 * 60 * 24 * 90,
       cookie: {
         secure: process.env.NUXT_SESSION_COOKIE_SECURE !== undefined
           ? process.env.NUXT_SESSION_COOKIE_SECURE === 'true'
