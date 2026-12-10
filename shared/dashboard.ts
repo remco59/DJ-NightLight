@@ -158,6 +158,7 @@ export type DashboardGig = {
   startsAt: string | Date | null
   endsAt: string | Date | null
   venueName: string | null
+  venueCity?: string | null
   clientName: string | null
   feeCents: number
   daysUntil: number | null

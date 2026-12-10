@@ -3,7 +3,9 @@ import type { StaffRole } from '~~/shared/auth'
 
 // Back-office navigation (brand, role-filtered links, account). Rendered inside
 // the admin layout's sidebar and inside the drawer of full-screen pages that
-// opt out of the layout, such as the video editor.
+// opt out of the layout, such as the video editor. The admin layout has the account menu in
+// its top bar; full-screen pages without it pass `account` to keep account and logout here.
+const props = defineProps<{ account?: boolean }>()
 
 const route = useRoute()
 const { user, clear } = useUserSession()
@@ -67,7 +69,6 @@ async function logout(){await $fetch('/api/auth/logout',{method:'POST'});await c
   <div class="sidebar-top">
     <NuxtLink to="/admin" class="brand" aria-label="NightLight back office">
       <img class="brand-logo" src="/brand/logo/wordmark-thumb.webp" alt="DJ NightLight">
-      <small>Back office</small>
     </NuxtLink>
   </div>
 
@@ -88,7 +89,7 @@ async function logout(){await $fetch('/api/auth/logout',{method:'POST'});await c
     </section>
   </nav>
 
-  <footer class="sidebar-footer">
+  <footer v-if="showSettings || props.account" class="sidebar-footer">
     <nav v-if="showSettings" class="settings-link" aria-label="Instellingen">
       <AdminNavLink
         :to="settingsItem.to"
@@ -101,7 +102,7 @@ async function logout(){await $fetch('/api/auth/logout',{method:'POST'});await c
       </AdminNavLink>
     </nav>
 
-    <div class="account">
+    <div v-if="props.account" class="account">
       <AdminNavLink
         to="/admin/settings/account"
         class="account-profile"
@@ -125,61 +126,69 @@ async function logout(){await $fetch('/api/auth/logout',{method:'POST'});await c
 </template>
 
 <style scoped>
-.sidebar-top { padding: 1.1rem 1rem .7rem; }
+/* Same height as the top bar, so the logo lines up with the search field. */
+.sidebar-top { display: flex; align-items: center; min-height: 5rem; padding: .9rem 1.4rem; }
 .brand {
-  display: grid;
-  justify-items: start;
-  gap: .3rem;
+  display: flex;
+  align-items: center;
   text-decoration: none;
 }
 .brand-logo {
-  width: 10.5rem;
+  width: 10rem;
   max-width: 100%;
   height: auto;
   object-fit: contain;
-  filter: drop-shadow(0 0 .9rem rgba(137, 79, 255, .2));
-}
-.brand small {
-  margin-left: .2rem;
-  color: #817b8b;
-  font-size: .72rem;
-  letter-spacing: .08em;
-  text-transform: uppercase;
+  filter: drop-shadow(0 0 .9rem rgba(137, 79, 255, .3));
 }
 
 .nav {
   flex: 1;
   overflow: auto;
-  padding: .2rem .7rem .65rem;
+  padding: 1rem .9rem .75rem;
+  scrollbar-width: thin;
 }
-.nav-group { margin-top: .7rem; }
-.nav-group:first-child { margin-top: .2rem; }
+.nav-group { margin-top: 1.1rem; }
+.nav-group:first-child { margin-top: 0; }
 .nav-group p {
-  margin: 0 .6rem .25rem;
-  color: var(--text-subtle);
-  font-size: .7rem;
+  margin: 0 .85rem .4rem;
+  color: #847d90;
+  font-size: .68rem;
   font-weight: 700;
-  letter-spacing: .12em;
+  letter-spacing: .14em;
   text-transform: uppercase;
 }
 .nav-link {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: .6rem;
-  margin: .08rem 0;
-  padding: .52rem .62rem;
-  border-radius: .6rem;
-  color: #b8b2c1;
+  gap: .8rem;
+  margin: .15rem 0;
+  padding: .68rem .85rem;
+  border: 1px solid transparent;
+  border-radius: .9rem;
+  color: #c4bdcd;
   text-decoration: none;
-  font-size: .86rem;
+  font-size: .95rem;
+  font-weight: 500;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
 }
 @media (max-width: 820px) {
   .nav-link { min-height: 2.75rem; }
 }
-.nav-link svg { width: 1rem; height: 1rem; flex: 0 0 auto; color: var(--text-subtle); }
-.nav-link:hover { background: #17141c; color: #fff; }
-.nav-link.active { background: #201b29; color: #fff; }
-.nav-link:hover svg, .nav-link.active svg { color: #c7b5de; }
+.nav-link svg { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; color: #a39cae; transition: color .15s ease; }
+.nav-link:hover { background: rgba(255, 255, 255, .04); color: #fff; }
+.nav-link:hover svg { color: #d9c7f5; }
+/* Active page: a lit violet pane, brightest at its left edge. */
+.nav-link.active {
+  border-color: rgba(167, 112, 255, .28);
+  background:
+    linear-gradient(90deg, rgba(139, 76, 255, .42), rgba(109, 40, 217, .16) 70%, rgba(109, 40, 217, .08)),
+    rgba(255, 255, 255, .02);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 .5rem 1.5rem -.6rem rgba(124, 58, 237, .55);
+  color: #fff;
+  font-weight: 700;
+}
+.nav-link.active svg { color: #fff; }
 .unavailable { opacity: .4; cursor: not-allowed; }
 .unavailable:hover { background: none; color: #b8b2c1; }
 .unavailable:hover svg { color: var(--text-subtle); }
@@ -187,10 +196,10 @@ async function logout(){await $fetch('/api/auth/logout',{method:'POST'});await c
 
 .sidebar-footer {
   flex: 0 0 auto;
-  border-top: 1px solid #26222c;
+  border-top: 1px solid rgba(255, 255, 255, .06);
 }
 .settings-link {
-  padding: .55rem .7rem 0;
+  padding: .75rem .9rem 1rem;
 }
 
 .account {

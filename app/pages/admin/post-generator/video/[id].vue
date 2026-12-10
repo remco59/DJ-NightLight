@@ -477,7 +477,7 @@ useSeoMeta({ title: () => `${state.name} — Video-editor`, robots: 'noindex, no
 
     <template v-if="!isMobile">
       <aside id="editor-nav" ref="navDrawer" class="nav-drawer" :class="{ open: navOpen }" :inert="!navOpen" aria-label="Back office">
-        <AdminNav />
+        <AdminNav account />
       </aside>
       <button v-if="navOpen" class="nav-backdrop" type="button" aria-label="Menu sluiten" @click="navOpen = false" />
     </template>

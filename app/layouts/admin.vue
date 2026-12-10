@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AdminNav from '~/components/admin/AdminNav.vue'
 import AdminBottomNav from '~/components/admin/AdminBottomNav.vue'
+import AdminTopbar from '~/components/admin/AdminTopbar.vue'
 import { worksOffline } from '~~/shared/offline-routes'
 
 const route = useRoute()
@@ -58,11 +59,6 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
 <template>
   <div class="admin-shell" :class="{ 'post-editor-route': postEditorRoute, 'fit-route': fitRoute }" @keydown="onKeydown">
     <a class="skip-link" href="#main">Naar de inhoud</a>
-    <header class="mobile-header">
-      <NuxtLink to="/admin" class="brand" aria-label="NightLight">
-        <img class="brand-logo" src="/brand/logo/wordmark-thumb.webp" alt="DJ NightLight">
-      </NuxtLink>
-    </header>
 
     <aside ref="sidebar" class="sidebar" :class="{ open: mobileOpen }" :inert="sidebarHidden || undefined" :aria-hidden="sidebarHidden || undefined" :aria-label="isCompact ? 'Menu' : undefined">
       <div class="sheet-bar">
@@ -74,16 +70,20 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
       <AdminNav />
     </aside>
 
-    <div v-if="!online" class="offline-banner" role="status">
-      <Icon name="lucide:wifi-off" aria-hidden="true" />
-      Offline — je ziet de laatst opgehaalde gegevens. Alleen notities en de status van een gig kun je nu vastleggen; de rest kan alleen met verbinding.
-    </div>
-    <AdminOutboxStatus />
+    <div class="admin-column" :inert="(isCompact && mobileOpen) || undefined">
+      <AdminTopbar />
 
-    <main id="main" class="admin-main" tabindex="-1" :inert="(isCompact && mobileOpen) || undefined">
-      <AdminOfflineNotice v-if="blocked" />
-      <slot v-else />
-    </main>
+      <div v-if="!online" class="offline-banner" role="status">
+        <Icon name="lucide:wifi-off" aria-hidden="true" />
+        Offline — je ziet de laatst opgehaalde gegevens. Alleen notities en de status van een gig kun je nu vastleggen; de rest kan alleen met verbinding.
+      </div>
+      <AdminOutboxStatus />
+
+      <main id="main" class="admin-main" tabindex="-1">
+        <AdminOfflineNotice v-if="blocked" />
+        <slot v-else />
+      </main>
+    </div>
 
     <AdminBottomNav v-if="!postEditorRoute" :more-open="mobileOpen" @more="mobileOpen = !mobileOpen" />
 
@@ -101,47 +101,43 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
 .admin-shell {
   /* One content width for every admin page, so page edges line up when switching pages. */
   --admin-content-width: 1180px;
+  --admin-sidebar-width: 16.5rem;
+  position: relative;
   min-height: 100vh;
-  background: #0a090d;
+  background:
+    radial-gradient(42rem 30rem at 88% -6%, rgba(124, 58, 237, .2), transparent 70%),
+    radial-gradient(36rem 28rem at 18% 108%, rgba(109, 40, 217, .14), transparent 70%),
+    radial-gradient(28rem 22rem at 55% 45%, rgba(88, 28, 135, .08), transparent 70%),
+    #09080c;
+  background-attachment: fixed;
   color: var(--text);
 }
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
   z-index: var(--z-drawer);
-  width: 17rem;
+  width: var(--admin-sidebar-width);
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #26222c;
-  background: #0e0c12;
+  border-right: 1px solid rgba(255, 255, 255, .06);
+  background: linear-gradient(180deg, rgba(16, 13, 21, .92), rgba(11, 9, 15, .94));
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
 }
-.brand {
-  display: flex;
-  align-items: center;
-  text-decoration: none;
-}
-.brand-logo {
-  width: 8.75rem;
-  max-width: 42vw;
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 0 .75rem rgba(137, 79, 255, .18));
+.admin-column {
+  min-width: 0;
+  margin-left: var(--admin-sidebar-width);
 }
 .admin-main {
-  min-height: 100vh;
-  margin-left: 17rem;
-  padding: 2rem clamp(1.25rem, 4vw, 3.5rem) 4rem;
+  min-height: calc(100vh - 5rem);
+  padding: 2.25rem clamp(1.25rem, 3vw, 2.5rem) 4rem;
 }
-.mobile-header, .backdrop, .sheet-bar { display: none; }
+.backdrop, .sheet-bar { display: none; }
 .offline-banner {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: .5rem;
-  margin-left: 17rem;
   padding: .55rem 1rem;
   background: #3a2a05;
   border-bottom: 1px solid #6b4e0a;
@@ -150,27 +146,10 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
 }
 .admin-main:focus { outline: none; }
 
-/* The post editor is a viewport-height workspace: the page itself does not
-   scroll, the editor's panels do. */
-.post-editor-route {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
-.post-editor-route .admin-main {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  padding: 1.25rem clamp(1rem, 2vw, 1.75rem) 1rem;
-}
-
-/* Same idea for the gigs list: the shell is exactly one viewport tall and the
-   page fills what is left, so the page's own list is the only scroll area. */
+/* The post editor and the gigs list are viewport-height workspaces: the page itself does not
+   scroll, their own panels or list do. The shell is exactly one viewport tall and the page fills
+   what is left under the top bar. */
+.post-editor-route,
 .fit-route {
   display: flex;
   flex-direction: column;
@@ -178,8 +157,16 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
   min-height: 0;
   overflow: hidden;
 }
-.fit-route .mobile-header,
-.fit-route .offline-banner { flex: none; }
+.post-editor-route .admin-column,
+.fit-route .admin-column {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.post-editor-route .admin-column > :not(.admin-main),
+.fit-route .admin-column > :not(.admin-main) { flex: none; }
+.post-editor-route .admin-main,
 .fit-route .admin-main {
   flex: 1 1 auto;
   display: flex;
@@ -187,24 +174,12 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding-block: 1.5rem 1.25rem;
 }
+.post-editor-route .admin-main { padding: 1.25rem clamp(1rem, 2vw, 1.75rem) 1rem; }
+.fit-route .admin-main { padding-block: 1.5rem 1.25rem; }
 
 @media (max-width: 820px) {
-  .mobile-header {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-sticky);
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .75rem;
-    padding: .55rem 1rem;
-    border-bottom: 1px solid #26222c;
-    background: rgba(14, 12, 18, .94);
-    backdrop-filter: blur(14px);
-  }
-  .mobile-header .brand { min-height: 2.75rem; }
+  .admin-column { margin-left: 0; }
   /* The navigation is a bottom sheet, opened from "Meer" in the bottom navigation. */
   .sidebar {
     inset: auto 0 0 0;
@@ -216,6 +191,7 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
     border-top: 1px solid #302b38;
     border-radius: 1.25rem 1.25rem 0 0;
     padding-bottom: env(safe-area-inset-bottom);
+    background: #0e0c12;
     box-shadow: 0 -1rem 3rem rgba(0, 0, 0, .55);
     transform: translateY(105%);
     transition: transform .22s ease;
@@ -248,8 +224,7 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
     color: inherit;
   }
   /* Room for the fixed bottom navigation (3.25rem tabs + padding) plus the safe-area inset. */
-  .admin-main { margin-left: 0; padding-top: 1rem; padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
-  .offline-banner { margin-left: 0; }
+  .admin-main { min-height: 0; padding: 1rem clamp(1rem, 4vw, 1.5rem) calc(5.5rem + env(safe-area-inset-bottom)); }
   /* Touch-sized controls on a phone (the post editor sizes its own). */
   .admin-shell:not(.post-editor-route) .admin-main :deep(:is(button, select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]))) { min-height: 2.75rem; }
   .post-editor-route .admin-main { padding-top: 1rem; }
@@ -267,7 +242,7 @@ watch(()=>route.path,()=>{mobileOpen.value=false})
 
 /* Phone post editor: full-screen, with its own header instead of the admin one. */
 @media (max-width: 720px) {
-  .post-editor-route .mobile-header { display: none; }
+  .post-editor-route .admin-column > :deep(.topbar) { display: none; }
   .post-editor-route .admin-main {
     width: 100%;
     max-width: 100vw;

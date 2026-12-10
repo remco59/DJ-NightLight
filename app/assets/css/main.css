@@ -318,3 +318,38 @@ img { max-width: 100%; }
   margin-inline: .06em;
   vertical-align: -.04em;
 }
+
+/* Liquid glass: a frosted, slightly lit pane for back-office cards and chrome. The violet haze
+   behind the admin shell shows through the blur, a hairline highlight catches the top edge and a
+   faint sheen falls diagonally across. Use on cards that sit on the admin background. */
+.glass {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, .075);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, .065) 0%, rgba(255, 255, 255, .018) 38%, rgba(255, 255, 255, .012) 100%),
+    rgba(18, 15, 24, .55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .09),
+    inset 0 -1px 0 rgba(0, 0, 0, .25),
+    0 1.25rem 2.5rem -1.5rem rgba(0, 0, 0, .7);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+}
+/* Rim light: a gradient border that is brighter at the top-left, like light catching glass. */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .03) 35%, rgba(157, 92, 255, .14) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: #141119; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

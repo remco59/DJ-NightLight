@@ -92,6 +92,7 @@ export default defineEventHandler(async (event) => {
       startsAt: gigs.startsAt,
       endsAt: gigs.endsAt,
       venueName: venues.name,
+      venueCity: venues.city,
       feeCents: sql<number>`round(coalesce(${gigs.fee}, 0) * 100)::int`,
       clientCompany: clients.companyName,
       clientFirstName: clients.firstName,
@@ -312,9 +313,9 @@ export default defineEventHandler(async (event) => {
   const contractsOpen = openContractCountRow?.value ?? 0
   const attentionCount = (overdueCountRow?.value ?? 0) + contractsOpen + leadItems.length
 
-  // Booked revenue for the chart: five months back, this month and six ahead.
+  // Booked revenue for the chart: eleven months back, this month and six ahead.
   const thisMonth = monthKey(now)
-  const chartStart = monthStartDate(addMonths(thisMonth, -5))
+  const chartStart = monthStartDate(addMonths(thisMonth, -11))
   chartStart.setUTCDate(chartStart.getUTCDate() - 1)
   const chartEnd = monthStartDate(addMonths(thisMonth, 7))
   chartEnd.setUTCDate(chartEnd.getUTCDate() + 1)
@@ -329,7 +330,7 @@ export default defineEventHandler(async (event) => {
     .select({ startsAt: gigs.startsAt, feeCents: sql<number>`round(coalesce(${gigs.fee}, 0) * 100)::int` })
     .from(gigs)
     .where(chartWhere)
-  const revenueMonths = buildRevenueSeries(chartGigs, now)
+  const revenueMonths = buildRevenueSeries(chartGigs, now, 11, 6)
   const currentMonthCents = revenueMonths.find(month => month.current)?.cents ?? 0
   const previousMonthCents = revenueMonths.find(month => month.key === addMonths(thisMonth, -1))?.cents ?? 0
 
