@@ -33,6 +33,8 @@ const form = reactive({ spentOn: '', description: '', category: 'overig' as Expe
 const billedInvoiceId = ref<string | null>(null)
 const busy = ref(false)
 const error = ref('')
+// Working the kilometres out from a route by car. The result only fills in the form: it can still be changed.
+const route = reactive({ from: '', to: '', roundTrip: true, busy: false, result: '', error: '' })
 
 function euro(cents: number) { return (cents / 100).toFixed(2).replace('.', ',') }
 function money(cents: number) { return new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(cents / 100) }
@@ -55,6 +57,7 @@ function show(expense?: ExpenseRow) {
     billable: expense?.billable ?? false,
   })
   billedInvoiceId.value = expense?.billedInvoiceId ?? null
+  Object.assign(route, { from: '', to: '', roundTrip: true, busy: false, result: '', error: '' })
   dialog.value?.showModal()
 }
 defineExpose({ show })
@@ -74,6 +77,26 @@ const vatSummary = computed(() => {
   return `Btw: ${money(vatCents.value)} · excl. btw: ${money(grossCents.value - vatCents.value)}`
 })
 const tripCents = computed(() => Number.isFinite(kilometers.value) && kilometers.value > 0 && rateCents.value !== null ? mileageAmountCents(kilometers.value, rateCents.value) : null)
+
+async function calculateRoute() {
+  route.error = ''
+  route.result = ''
+  const gigId = props.gigId || form.gigId || null
+  if (!gigId && !route.to.trim()) { route.error = 'Kies een gig of vul een bestemming in.'; return }
+  route.busy = true
+  try {
+    const result = await $fetch<{ from: { found: string }, to: { found: string }, oneWayKm: number, kilometers: number, description: string }>('/api/admin/mileage/route', {
+      method: 'POST',
+      body: { gigId, from: route.from.trim() || undefined, to: route.to.trim() || undefined, roundTrip: route.roundTrip },
+    })
+    form.kilometers = String(result.kilometers).replace('.', ',')
+    if (!form.description.trim()) form.description = result.description
+    const km = (value: number) => String(value).replace('.', ',')
+    route.result = `${result.from.found} → ${result.to.found}: ${km(result.oneWayKm)} km enkele reis${route.roundTrip ? `, ${km(result.kilometers)} km heen en terug` : ''}.`
+  }
+  catch (failure: unknown) { route.error = apiErrorMessage(failure, 'De route kon niet worden berekend. Vul de kilometers zelf in.') }
+  finally { route.busy = false }
+}
 
 async function save() {
   error.value = ''
@@ -160,6 +183,17 @@ async function remove() {
 
         <template v-else>
           <label class="wide">Omschrijving <small>optioneel</small><input v-model="form.description" maxlength="300" placeholder="Bijvoorbeeld: heen en terug naar Zwolle"></label>
+          <details class="route wide" :open="!editingId">
+            <summary><Icon name="lucide:route" aria-hidden="true" />Route berekenen met de auto</summary>
+            <div class="route-grid">
+              <label>Van <small>leeg = bedrijfsadres</small><input v-model="route.from" maxlength="500" placeholder="Bedrijfsadres"></label>
+              <label>Naar <small>{{ gigId || form.gigId ? 'leeg = locatie van de gig' : 'adres of plaats' }}</small><input v-model="route.to" maxlength="500" :placeholder="gigId || form.gigId ? 'Locatie van de gig' : 'Straat 1, Plaats'"></label>
+              <label class="check"><input v-model="route.roundTrip" type="checkbox"> Heen en terug</label>
+              <button type="button" class="secondary" :disabled="route.busy" @click="calculateRoute">{{ route.busy ? 'Berekenen…' : 'Bereken kilometers' }}</button>
+            </div>
+            <p v-if="route.result" class="hint" role="status">{{ route.result }} Je kunt het aantal hieronder nog aanpassen.</p>
+            <p v-if="route.error" class="error" role="alert">{{ route.error }}</p>
+          </details>
           <label>Kilometers<input v-model="form.kilometers" required inputmode="decimal" placeholder="0"></label>
           <label>Tarief per km (€)<input v-model="form.rate" required inputmode="decimal"></label>
           <p class="trip-total wide" aria-live="polite">{{ tripCents === null ? 'Vul de kilometers in' : `Vergoeding: ${money(tripCents)}` }}</p>
@@ -195,6 +229,10 @@ label { display: grid; gap: .35rem; color: #c9c3ce; font-size: .8rem; font-weigh
 label small { color: var(--text-subtle); font-weight: 500; }
 input, select { width: 100%; min-height: 2.75rem; padding: .6rem .75rem; border: 1px solid var(--border-strong); border-radius: .65rem; background: var(--surface-input); color: var(--text); }
 .trip-total { margin: 0; padding: .7rem .85rem; border: 1px solid var(--border-strong); border-radius: .7rem; background: var(--surface-card); font-weight: 700; }
+.route { display: grid; gap: .6rem; padding: .7rem .85rem; border: 1px solid var(--border-strong); border-radius: .7rem; }
+.route summary { display: inline-flex; align-items: center; gap: .45rem; font-weight: 700; cursor: pointer; }
+.route-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; align-items: center; margin-top: .6rem; }
+.route .error { margin: 0; }
 .billable { display: grid; gap: .3rem; padding: .7rem .85rem; border: 1px solid var(--border-strong); border-radius: .7rem; }
 .check { display: flex; align-items: center; gap: .6rem; color: var(--text); font-size: .9rem; }
 .check input { width: 1.25rem; min-height: 0; height: 1.25rem; }
@@ -207,5 +245,5 @@ input, select { width: 100%; min-height: 2.75rem; padding: .6rem .75rem; border:
 .secondary { border-color: var(--border-strong); background: var(--button-secondary-bg); color: var(--button-secondary-fg); }
 .danger-text { min-height: 2.75rem; border: 0; background: none; color: #f3a7b2; font-weight: 700; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
-@media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .grid, .route-grid { grid-template-columns: 1fr; } }
 </style>

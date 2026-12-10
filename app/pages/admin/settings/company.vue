@@ -7,7 +7,7 @@ const { form, saving, message, failed, save } = useBusinessSettingsForm(data, as
 </script>
 
 <template>
-  <AdminSettingsForm title="Bedrijfsgegevens" description="Deze informatie wordt gebruikt op facturen, in communicatie en in je klantenportaal." icon="lucide:building-2" :saving="saving" :message="message" :failed="failed" @save="save">
+  <AdminSettingsForm title="Bedrijfsgegevens" description="Deze informatie wordt gebruikt op facturen, in communicatie en in je klantenportaal. Het adres is ook het vertrekpunt voor het berekenen van kilometers." icon="lucide:building-2" :saving="saving" :message="message" :failed="failed" @save="save">
     <label>Bedrijfsnaam<input v-model="form.companyName" required></label>
     <label>Adres<input v-model="form.address"></label>
     <label>Postcode<input v-model="form.postalCode"></label>
