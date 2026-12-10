@@ -1,13 +1,12 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { auditLogs, businessSettings, invoiceLineItems, invoices, quotes } from '../../../../../db/schema'
+import { addDaysToDateOnly, invoiceIssueDate } from '../../../../../shared/dates'
 import { calculateInvoiceTotals } from '../../../../../shared/invoice'
 import { db } from '../../../../utils/db'
 import { attachReservationsToInvoice } from '../../../../utils/invoice-balance'
 import { getQuoteDetail, quoteLineInputs } from '../../../../utils/quote-data'
 import { requireStaff } from '../../../../utils/require-staff'
 import { requireUuidParam } from '../../../../utils/route-params'
-
-function dateOnly(value: Date) { return value.toISOString().slice(0, 10) }
 
 /** Turns an accepted quote into a draft invoice with the same lines and VAT. */
 export default defineEventHandler(async (event) => {
@@ -23,13 +22,13 @@ export default defineEventHandler(async (event) => {
 
   const lines = quoteLineInputs(detail)
   const totals = calculateInvoiceTotals(lines, quote.vatMode, quote.vatRateBasisPoints)
-  const issue = quote.gigStartsAt ? new Date(quote.gigStartsAt) : new Date()
-  const due = new Date(issue)
-  due.setUTCDate(due.getUTCDate() + settings.defaultPaymentTermDays)
+  // Dated today when the gig is already over, so the invoice is never sent past its due date.
+  const issueDate = invoiceIssueDate(quote.gigStartsAt)
+  const dueDate = addDaysToDateOnly(issueDate, settings.defaultPaymentTermDays)
 
   const invoice = await db.transaction(async (tx) => {
     const [created] = await tx.insert(invoices).values({
-      gigId: quote.gigId, clientId: quote.clientId, issueDate: dateOnly(issue), dueDate: dateOnly(due), currency: quote.currency,
+      gigId: quote.gigId, clientId: quote.clientId, issueDate, dueDate, currency: quote.currency,
       vatMode: quote.vatMode, vatRateBasisPoints: quote.vatRateBasisPoints, ...totals,
       paymentTerms: settings.paymentTerms, legalText: settings.legalText,
       notes: quote.quoteNumber ? `Op basis van offerte ${quote.quoteNumber}` : '',
