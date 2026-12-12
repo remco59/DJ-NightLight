@@ -1,5 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { auditLogs, businessSettings, expenses, gigs, invoiceLineItems, invoices } from '../../../../../db/schema'
+import { addDaysToDateOnly, invoiceIssueDate } from '../../../../../shared/dates'
 import { billableInvoiceLine } from '../../../../../shared/finance'
 import { calculateInvoiceTotals } from '../../../../../shared/invoice'
 import { db } from '../../../../utils/db'
@@ -7,8 +8,6 @@ import { gigTitleSql } from '../../../../utils/gig-title'
 import { attachReservationsToInvoice } from '../../../../utils/invoice-balance'
 import { requireStaff } from '../../../../utils/require-staff'
 import { requireUuidParam } from '../../../../utils/route-params'
-
-function dateOnly(value: Date) { return value.toISOString().slice(0, 10) }
 
 export default defineEventHandler(async (event) => {
   const user = await requireStaff(event, ['owner', 'manager'])
@@ -20,8 +19,9 @@ export default defineEventHandler(async (event) => {
   const [settings] = await db.select().from(businessSettings).where(eq(businessSettings.key, 'default')).limit(1)
   if (!settings) throw createError({ statusCode: 500, statusMessage: 'Bedrijfsinstellingen zijn nog niet ingesteld' })
 
-  const issue = gig.startsAt ? new Date(gig.startsAt) : new Date()
-  const due = new Date(issue); due.setUTCDate(due.getUTCDate() + settings.defaultPaymentTermDays)
+  // Dated today when the gig is already over, so the invoice is never sent past its due date.
+  const issueDate = invoiceIssueDate(gig.startsAt)
+  const dueDate = addDaysToDateOnly(issueDate, settings.defaultPaymentTermDays)
   const unitPriceCents = Math.round(Number(gig.fee || 0) * 100)
   // Costs and trips marked "doorberekenen" that are not on an invoice yet become extra lines.
   const passedOn = await db.select().from(expenses).where(and(eq(expenses.gigId, gigId), eq(expenses.billable, true), isNull(expenses.billedInvoiceId))).orderBy(expenses.spentOn, expenses.createdAt)
@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
 
   const invoice = await db.transaction(async (tx) => {
     const [created] = await tx.insert(invoices).values({
-      gigId: gig.id, clientId: gig.clientId, issueDate: dateOnly(issue), dueDate: dateOnly(due), currency: gig.currency,
+      gigId: gig.id, clientId: gig.clientId, issueDate, dueDate, currency: gig.currency,
       vatMode: settings.defaultVatMode, vatRateBasisPoints: settings.defaultVatRateBasisPoints,
       ...totals, paymentTerms: settings.paymentTerms, legalText: settings.legalText,
     }).returning()
