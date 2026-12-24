@@ -169,7 +169,7 @@ async function remove(project: ProjectSummary) {
   busy.value = project.id
   message.value = ''
   try {
-    await $fetch(`/api/admin/video-projects/${project.id}`, { method: 'DELETE' })
+    await $fetch<unknown>(`/api/admin/video-projects/${project.id}`, { method: 'DELETE' })
     await refresh()
   } catch (error) {
     message.value = apiErrorMessage(error, 'Project verwijderen is niet gelukt.')
