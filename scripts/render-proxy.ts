@@ -124,7 +124,9 @@ export async function ensureVideoRenderProxy(options: {
       '-loglevel', 'error',
       '-i', options.sourcePath,
       '-map', '0:v:0',
-      '-map', '0:a?',
+      // Only the first audio track: iPhone videos carry a second Apple spatial
+      // audio (apac) track that ffmpeg cannot decode.
+      '-map', '0:a:0?',
       '-vf', renderProxyVideoFilter(probe),
       '-c:v', 'libx264',
       '-preset', 'veryfast',
