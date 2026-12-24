@@ -248,7 +248,7 @@ async function save(){
   }
   saving.value=true;message.value=''
   try{
-    await $fetch(`/api/admin/gigs/${id}`,{method:'PUT',query:{...(notify?{}:{notify:'0'}),...(data.value?.gig.updatedAt?{version:data.value.gig.updatedAt}:{})},body:{
+    await $fetch<unknown>(`/api/admin/gigs/${id}`,{method:'PUT',query:{...(notify?{}:{notify:'0'}),...(data.value?.gig.updatedAt?{version:data.value.gig.updatedAt}:{})},body:{
       ...form,clientId:form.clientId||null,venueId:form.venueId||null,assignedUserId:form.assignedUserId||null,
       startsAt:iso(form.startsAt),endsAt:iso(form.endsAt),loadInAt:iso(form.loadInAt),fee:form.fee||null,
       contacts:contacts.value,timeline:timeline.value,
