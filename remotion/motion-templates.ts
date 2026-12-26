@@ -1,13 +1,15 @@
 import type React from 'react'
 import { createElement as h, Fragment } from 'react'
-import { AbsoluteFill, Img, interpolate, random, Sequence, staticFile } from 'remotion'
+import { AbsoluteFill, Img, interpolate, random, Sequence, staticFile, useVideoConfig } from 'remotion'
 import type { GraphicItem, ProjectAssetMap } from '../shared/video-project'
 import type { LucideIconName } from '../shared/lucide-icons'
 import { MOTION_ACCENTS, iconProp, listProp, parseGigRow, textProp, type MotionTemplateKey } from '../shared/video-templates'
+import { FESTIVE_TUNING, festiveThemeOf as themeOf, logoOrnaments, ruleOrnaments, topOrnaments, type LogoOrnamentKind } from '../shared/festive-art'
 import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine } from '../shared/template-sounds'
 import { safeInsets } from '../shared/template-layout'
 import { stagger } from './animation'
 import { BRAND_LOGOS, type BrandLogo } from './brand-logo'
+import { FestiveOrnaments, FestiveScenery, Hat, SnowDrifts, TextHat } from './festive'
 import { BODY_FONT_FAMILY, DISPLAY_FONT_FAMILY } from './fonts'
 import { LucideIcon } from './lucide-icon'
 import { MediaFill } from './media'
@@ -133,7 +135,9 @@ function hueOf(hex: string) {
 function artTint(colors: Colors) {
   if (colors === MOTION_ACCENTS.mono) return 'grayscale(1) brightness(1.15)'
   const shift = ((hueOf(colors.accent) - LOGO_HUE + 540) % 360) - 180
-  return Math.abs(shift) < 12 ? undefined : `hue-rotate(${Math.round(shift)}deg)`
+  if (Math.abs(shift) < 12) return undefined
+  const theme = themeOf(colors)
+  return `hue-rotate(${Math.round(shift)}deg)${theme ? ` brightness(${FESTIVE_TUNING[theme].artBrightness})` : ''}`
 }
 
 /** 0→1 over `length` frames starting at `start`. */
@@ -184,12 +188,16 @@ const LogoArt: React.FC<{
   colors: Colors
   layer?: LayerStyle
   style?: React.CSSProperties
-}> = ({ logo, width, colors, layer, style }) => {
+  /** Parts of the logo that carry holiday ornaments in a festive style, appearing at `from`. */
+  ornaments?: { kind: LogoOrnamentKind, frame: number, from: number }
+}> = ({ logo, width, colors, layer, style, ornaments }) => {
+  const { fps } = useVideoConfig()
   const spec = BRAND_LOGOS[logo]
   const scale = width / spec.width
-  return h(
+  const theme = themeOf(colors)
+  const art = h(
     'div',
-    { style: { position: 'relative', width, height: spec.height * scale, filter: artTint(colors), ...style } },
+    { style: { position: 'relative', width, height: spec.height * scale, filter: artTint(colors), ...(theme ? undefined : style) } },
     Object.entries(spec.layers).map(([name, [x, y, w, hh]]) => {
       const extra = layer ? layer(name) : {}
       if (extra === null) return null
@@ -199,6 +207,16 @@ const LogoArt: React.FC<{
         style: { position: 'absolute', left: x * scale, top: y * scale, width: w * scale, height: hh * scale, maxWidth: 'none', ...extra },
       })
     }),
+  )
+  if (!theme) return art
+  // Outside the tinted box, so the ornaments keep their own colours.
+  return h(
+    'div',
+    { style: { position: 'relative', width, height: spec.height * scale, ...style } },
+    art,
+    ornaments
+      ? h(FestiveOrnaments, { art: logoOrnaments(theme, ornaments.kind, ornaments.frame / fps), scale, style: { opacity: reveal(ornaments.frame, ornaments.from, 8) } })
+      : null,
   )
 }
 
@@ -243,6 +261,7 @@ const RuleFrame: React.FC<{
       width,
       colors,
       style: { position: 'absolute', left: 0, top: -WORDMARK_RULES.top * scale },
+      ornaments: { kind: 'wordmark-rules', frame, from: start + 12 },
       layer: (name) => {
         if (name === 'rule-top') return { clipPath: `inset(-20% ${(1 - top) * 100}% -20% 0)` }
         if (name === 'rule-bottom') return { clipPath: `inset(-20% 0 -20% ${(1 - bottom) * 100}%)` }
@@ -350,6 +369,7 @@ const RingBadge: React.FC<{
       width,
       colors,
       style: { position: 'absolute', left: 0, top: 0 },
+      ornaments: { kind: 'emblem-ring', frame, from: start + 16 },
       layer: (name) => {
         if (name === 'frame') return ringMask(ring)
         if (name === 'bolt') return bolt ? slam(reveal(frame, start + 14, 6), 1.8) : null
@@ -374,6 +394,7 @@ const WordmarkBuild: React.FC<{
     logo: 'wordmark',
     width,
     colors,
+    ornaments: { kind: 'wordmark', frame, from: start + 12 },
     layer: (name) => {
       if (name === 'rule-top') return { clipPath: `inset(-20% ${(1 - reveal(frame, start, 12)) * 100}% -20% 0)` }
       if (name === 'rule-bottom') return { clipPath: `inset(-20% 0 -20% ${(1 - reveal(frame, start + 2, 12)) * 100}%)` }
@@ -400,6 +421,7 @@ const EmblemBuild: React.FC<{
     logo: 'emblem',
     width,
     colors,
+    ornaments: { kind: 'emblem', frame, from: start + 14 },
     layer: (name) => {
       if (name === 'frame') return ringMask(ring)
       if (name === 'bolt') return slam(reveal(frame, boltAt, 6), 1.8)
@@ -422,6 +444,7 @@ const NeonPanel: React.FC<{
     'div',
     {
       style: {
+        position: 'relative',
         padding: '18px 42px',
         background: 'rgba(6,4,10,.84)',
         border: `2px solid ${colors.accent}aa`,
@@ -431,6 +454,7 @@ const NeonPanel: React.FC<{
       },
     },
     skew ? h('div', { style: { transform: `skewX(${-skew}deg)` } }, children) : children,
+    themeOf(colors) === 'christmas' ? h(SnowDrifts) : null,
   )
 
 /** A neon-tube edge for a box: it switches on at `from` and then flickers. */
@@ -481,24 +505,29 @@ const Pill: React.FC<{
   colors: Colors
   children?: React.ReactNode
   style?: React.CSSProperties
-}> = ({ colors, children, style }) =>
-  h(
+}> = ({ colors, children, style }) => {
+  const theme = themeOf(colors)
+  return h(
     'div',
     {
       style: {
         ...display,
+        position: 'relative',
         display: 'inline-block',
         padding: '18px 52px',
         background: `linear-gradient(90deg, ${colors.glow}, ${colors.accent})`,
         transform: 'skewX(-12deg) rotate(-3deg)',
         fontSize: TYPE.cta,
         letterSpacing: 2,
+        color: theme ? FESTIVE_TUNING[theme].buttonInk : '#fff',
         boxShadow: `0 0 30px ${colors.glow}aa`,
         ...style,
       },
     },
     children,
+    theme === 'christmas' ? h(SnowDrifts, { scale: 0.75 }) : null,
   )
+}
 
 /** Support text (level 3): small, letter-spaced, in the soft accent. */
 const Kicker: React.FC<{
@@ -673,10 +702,12 @@ const GigAnnouncement: React.FC<TemplateRenderProps> = ({ item, frame, width, he
   )
 }
 
-const RecapIntro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
+const RecapIntro: React.FC<TemplateRenderProps> = ({ item, frame, fps, width }) => {
   const colors = colorsFor(item)
+  const theme = themeOf(colors)
   const props = item.templateProps
   const headline = textProp(props, 'headline')
+  const headlineSize = Math.min(170, 2000 / Math.max(8, headline.length))
   const hit = reveal(frame, 4, 8)
   // RGB-split glitch on the beat, in the logo's colours.
   const split = interpolate(frame % 24, [0, 3, 6], [10, 0, 0], { extrapolateRight: 'clamp' })
@@ -694,7 +725,7 @@ const RecapIntro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
           style: slam(hit, 1.6, {
             ...gradientText(colors, 30),
             position: 'relative',
-            fontSize: Math.min(170, 2000 / Math.max(8, headline.length)),
+            fontSize: headlineSize,
             lineHeight: 0.9,
             letterSpacing: -6,
             maxWidth: Math.min(width - 120, 1300),
@@ -702,8 +733,16 @@ const RecapIntro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
             filter: `drop-shadow(${split}px 0 0 ${colors.glow}) drop-shadow(${-split}px 0 0 ${colors.soft}) drop-shadow(0 0 30px ${colors.glow}) drop-shadow(0 12px 30px rgba(0,0,0,.7))`,
           }),
         },
+        theme && headline ? h(TextHat, { theme, fontSize: headlineSize }) : null,
         headline,
       ),
+      theme
+        ? h(
+            'div',
+            { style: { position: 'relative', width: 620 } },
+            h(FestiveOrnaments, { art: ruleOrnaments(theme, 620, frame / fps), style: { top: -20, opacity: reveal(frame, 22, 8) } }),
+          )
+        : null,
       h(NeonRule, { colors, width: 620, progress: reveal(frame, 12, 14), style: { marginTop: -20 } }),
     ),
     textProp(props, 'meta')
@@ -726,8 +765,9 @@ function parseStars(rating: string): boolean[] {
   return Number.isFinite(number) && number > 0 ? [...Array(5)].map((_, index) => index < Math.min(5, number)) : []
 }
 
-const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, fps, width, height }) => {
   const colors = colorsFor(item)
+  const theme = themeOf(colors)
   const stars = parseStars(textProp(item.templateProps, 'rating') ?? '')
   const quote = textProp(item.templateProps, 'quote')
   const source = textProp(item.templateProps, 'source')
@@ -752,6 +792,7 @@ const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, width, height
       width: Math.max(width, height) * 1.02,
       opacity: flicker(frame, `review-arcs-${item.id}`, 14) * .45,
     }),
+    theme ? h(FestiveOrnaments, { art: topOrnaments(theme, width, height, frame / fps) }) : null,
     h(
       'div',
       {
@@ -1015,6 +1056,7 @@ const LowerThird: React.FC<TemplateRenderProps> = ({ item, frame, width, height 
 
 const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
   const colors = colorsFor(item)
+  const theme = themeOf(colors)
   const lines = listProp(item.templateProps, 'lines').filter(Boolean).slice(0, 4)
   // Shared with the sound cues so every punch lands on its line.
   const perLine = hypeTitlePerLine(item.duration, lines.length)
@@ -1033,6 +1075,7 @@ const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
       lines.map((line, index) => {
         const local = frame - index * perLine
         if (local < 0) return null
+        const fontSize = Math.min(220, 1700 / Math.max(4, line.length))
         const punch = interpolate(local, [0, 4, 8], [1.6, 0.94, 1], { extrapolateRight: 'clamp' })
         return h(
           'div',
@@ -1040,13 +1083,14 @@ const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
             key: `${line}-${index}`,
             style: {
               ...gradientText(colors, 36, index % 2 === 1),
-              fontSize: Math.min(220, 1700 / Math.max(4, line.length)),
+              fontSize,
               lineHeight: 0.92,
               letterSpacing: -5,
               transform: `skewX(-8deg) scale(${punch})`,
               filter: `${local < 6 ? `brightness(${1 + (6 - local) * 0.25}) ` : ''}drop-shadow(0 0 36px ${colors.glow}) drop-shadow(0 12px 30px rgba(0,0,0,.7))`,
             },
           },
+          theme && index === 0 ? h(TextHat, { theme, fontSize }) : null,
           line,
         )
       }),
@@ -1057,6 +1101,7 @@ const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
 
 const PhotoDrop: React.FC<TemplateRenderProps> = ({ item, frame, height, assets }) => {
   const colors = colorsFor(item)
+  const theme = themeOf(colors)
   const assetId = textProp(item.templateProps, 'photo')
   const caption = textProp(item.templateProps, 'caption')
   const cardWidth = 760
@@ -1124,6 +1169,7 @@ const PhotoDrop: React.FC<TemplateRenderProps> = ({ item, frame, height, assets 
             )
           : null,
       ),
+      theme ? h(Hat, { theme, size: 230, x: 90, y: 22 }) : null,
       // The logo's bolt pins the polaroid like a strip of tape.
       h(Img, {
         src: staticFile('brand/logo/emblem-bolt.webp'),
@@ -1144,6 +1190,7 @@ const PhotoDrop: React.FC<TemplateRenderProps> = ({ item, frame, height, assets 
 
 const ClipRecap: React.FC<TemplateRenderProps> = ({ item, frame, width, height, assets }) => {
   const colors = colorsFor(item)
+  const theme = themeOf(colors)
   const media = listProp(item.templateProps, 'media').filter(Boolean).slice(0, 5)
   const count = Math.max(1, media.length)
   const slot = clipRecapSlot(item.duration, count)
@@ -1181,6 +1228,7 @@ const ClipRecap: React.FC<TemplateRenderProps> = ({ item, frame, width, height, 
       },
     }),
     h(AbsoluteFill, { style: { background: 'linear-gradient(180deg, transparent 50%, rgba(5,3,8,.88))' } }),
+    theme ? h(FestiveScenery, { theme, layer: 'back', frame, width, height }) : null,
     h(
       'div',
       { style: { position: 'absolute', left: 30, bottom: safeInsets(width, height).bottom - 20, display: 'flex', flexDirection: 'column', alignItems: 'flex-start' } },
@@ -1219,6 +1267,7 @@ const NeonLogoReveal: React.FC<TemplateRenderProps> = ({ item, frame, width, hei
           logo: 'emblem',
           width: size,
           colors,
+          ornaments: { kind: 'emblem', frame, from: 22 },
           layer: (name) => {
             if (name === 'frame') return ringMask(ring)
             if (name === 'bolt') return slam(strike, 2)
@@ -1354,6 +1403,7 @@ const NowPlaying: React.FC<TemplateRenderProps> = ({ item, frame, width, height 
 
 const BoltTransition: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
+  const theme = themeOf(colors)
   const word = textProp(item.templateProps, 'word')
   const duration = Math.max(6, item.duration)
   // The white flash peaks at the midpoint, so a cut placed there is hidden.
@@ -1372,6 +1422,7 @@ const BoltTransition: React.FC<TemplateRenderProps> = ({ item, frame, width, hei
     AbsoluteFill,
     null,
     h(AbsoluteFill, { style: { background: `radial-gradient(circle at 50% 45%, ${colors.glow}aa, #05030a 70%)`, opacity: wash } }),
+    theme ? h(FestiveScenery, { theme, layer: 'back', frame, width, height, opacity: Math.min(1, wash * 1.5) }) : null,
     arcsOn
       ? h(
           AbsoluteFill,
@@ -1450,6 +1501,12 @@ const NeonOutro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
       : null,
   )
 }
+
+/**
+ * Templates that fill the canvas themselves and therefore draw the festive
+ * scenery between their own background and content.
+ */
+export const OWN_SCENERY: readonly MotionTemplateKey[] = ['clip-recap', 'bolt-transition']
 
 export const MOTION_TEMPLATE_COMPONENTS: Record<MotionTemplateKey, React.FC<TemplateRenderProps>> = {
   'gig-announcement': GigAnnouncement,

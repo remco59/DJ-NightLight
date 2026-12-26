@@ -32,6 +32,9 @@ export const MOTION_ACCENTS = {
   'electric-blue': { label: 'Electric Blue', accent: '#38bdf8', soft: '#bae6fd', glow: '#0284c7' },
   'sunset': { label: 'Sunset', accent: '#ff8d58', soft: '#ffc2a4', glow: '#ea580c' },
   'mono': { label: 'Mono', accent: '#ffffff', soft: '#d7d3dc', glow: '#71717a' },
+  // Holiday styles: besides their colours they decorate every template, see festive-art.ts.
+  'christmas': { label: 'Kerst', accent: '#ef3340', soft: '#ffe2a8', glow: '#b3121f' },
+  'new-year': { label: 'Oud & Nieuw', accent: '#fbbf24', soft: '#fff1c4', glow: '#b7700a' },
 } as const
 export type MotionAccent = keyof typeof MOTION_ACCENTS
 export const MOTION_ACCENT_KEYS = Object.keys(MOTION_ACCENTS) as MotionAccent[]

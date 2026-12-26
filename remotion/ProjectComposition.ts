@@ -19,7 +19,9 @@ import { animationState, animationStyle } from './animation'
 import { MediaFill, cropClipPath } from './media'
 import { MOTION_ACCENTS } from '../shared/video-templates'
 import { graphicSoundCues, soundPlacement, TEMPLATE_SOUNDS } from '../shared/template-sounds'
-import { MOTION_TEMPLATE_COMPONENTS } from './motion-templates'
+import { festiveTheme } from '../shared/festive-art'
+import { FestiveScenery } from './festive'
+import { MOTION_TEMPLATE_COMPONENTS, OWN_SCENERY } from './motion-templates'
 import { blurSamples, itemBlurStrength, itemMoves, shutterAngle } from '../shared/video-motion-blur'
 import { hasTransitions, supportsTransitions, tailFrames, type TransitionHost } from '../shared/video-transitions'
 import { TransitionFrame } from './transitions'
@@ -137,10 +139,15 @@ const GraphicItemView: React.FC<{
   const strength = graphicBackdrop(item)
   const opacity = itemOpacityAt(item, frame)
   const fade = opacity * state.opacity
+  // Snow and fireworks fill the frame like the backdrop, wherever the graphic is moved.
+  const theme = festiveTheme(item.accent)
+  const scenery = (layer: 'back' | 'front') =>
+    theme && fade > 0 ? h(FestiveScenery, { theme, layer, frame, width: virtualWidth, height: virtualHeight, opacity: fade }) : null
   return h(
     AbsoluteFill,
     null,
     strength > 0 && fade > 0 ? h(AbsoluteFill, { style: backdropStyle(item, strength, fade) }) : null,
+    OWN_SCENERY.includes(item.templateKey) ? null : scenery('back'),
     h(
       AbsoluteFill,
       { style: { opacity, ...transformStyle(itemTransformAt(item, frame)) } },
@@ -171,6 +178,7 @@ const GraphicItemView: React.FC<{
         ),
       ),
     ),
+    item.templateKey === 'bolt-transition' ? null : scenery('front'),
   )
 }
 

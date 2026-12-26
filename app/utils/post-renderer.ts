@@ -14,9 +14,11 @@ import {
   ctaBlock,
   drawBackdrop,
   drawElectricEdge,
+  drawFestiveScenery,
   drawGradientText,
   drawKicker,
   drawStack,
+  drawTopOrnaments,
   heroFrameBlock,
   heroLinesBlock,
   infoBlock,
@@ -172,7 +174,7 @@ function drawReview(context: CanvasRenderingContext2D, design: PostDesign, width
     const quoteWidth = contentWidth * 0.9
     const body: Block[] = [
       stars ? kickerBlock(scene, stars, contentWidth, 46 * scene.u) : null,
-      stars || quote ? neonRuleBlock(scene, Math.min(contentWidth * 0.5, 460 * scene.u)) : null,
+      stars || quote ? neonRuleBlock(scene, Math.min(contentWidth * 0.5, 460 * scene.u), false) : null,
       quote ? quoteBlock(scene, quote, quoteWidth) : null,
       source ? kickerBlock(scene, source, contentWidth) : null,
     ].filter((block): block is Block => Boolean(block))
@@ -526,13 +528,17 @@ export async function renderPostCanvas(
     if (drawTemplate) {
       const boost = design.templateKey === 'review' ? .08 : 0
       drawBackdrop(context, colors, size.width, size.height, Math.min(.9, design.overlayOpacity + boost))
+      drawFestiveScenery(context, colors, 'back', size.width, size.height)
+      if (design.templateKey === 'review') drawTopOrnaments(context, colors, size.width, size.height)
       drawTemplate(context, design, size.width, size.height, colors, assets)
     } else {
       drawTemplateOverlay(context, design, size.width, size.height, colors)
+      drawFestiveScenery(context, colors, 'back', size.width, size.height)
       const scene = sceneFor(context, assets, colors, size.width, 1, size.width / 2)
       drawBrand(scene, design, size.width)
       drawGenericTextBlock(scene, design, size.width, size.height)
     }
+    drawFestiveScenery(context, colors, 'front', size.width, size.height)
   } finally {
     stopRecording?.()
   }
