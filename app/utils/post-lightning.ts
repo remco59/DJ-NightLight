@@ -12,6 +12,7 @@
 
 import { BRAND_LOGOS } from '~~/remotion/brand-logo'
 import { MOTION_ACCENTS, type MotionAccent } from '~~/shared/video-templates'
+import { FESTIVE_TUNING, SNOW_DRIFT, festiveScenery, festiveThemeOf, logoOrnaments, ruleOrnaments, topOrnaments, type FestiveArt } from '~~/shared/festive-art'
 
 export type AccentColors = (typeof MOTION_ACCENTS)[MotionAccent]
 
@@ -119,6 +120,8 @@ function tintPixels(canvas: HTMLCanvasElement, colors: AccentColors) {
       data[i] = data[i + 1] = data[i + 2] = lum
     }
   } else {
+    const theme = festiveThemeOf(colors)
+    const brightness = theme ? FESTIVE_TUNING[theme].artBrightness : 1
     const angle = shift * Math.PI / 180
     const cos = Math.cos(angle)
     const sin = Math.sin(angle)
@@ -131,9 +134,9 @@ function tintPixels(canvas: HTMLCanvasElement, colors: AccentColors) {
       const r = data[i]!
       const g = data[i + 1]!
       const b = data[i + 2]!
-      data[i] = Math.max(0, Math.min(255, m[0] * r + m[1] * g + m[2] * b))
-      data[i + 1] = Math.max(0, Math.min(255, m[3] * r + m[4] * g + m[5] * b))
-      data[i + 2] = Math.max(0, Math.min(255, m[6] * r + m[7] * g + m[8] * b))
+      data[i] = Math.max(0, Math.min(255, (m[0] * r + m[1] * g + m[2] * b) * brightness))
+      data[i + 1] = Math.max(0, Math.min(255, (m[3] * r + m[4] * g + m[5] * b) * brightness))
+      data[i + 2] = Math.max(0, Math.min(255, (m[6] * r + m[7] * g + m[8] * b) * brightness))
     }
   }
   context.putImageData(image, 0, 0)
@@ -271,6 +274,63 @@ export function drawBackdrop(context: CanvasRenderingContext2D, colors: AccentCo
   context.restore()
 }
 
+// ── Holiday decorations ─────────────────────────────────────────────────────
+
+/** The moment of the animated decorations that a still shows: a few bursts open at once. */
+const STILL_SECONDS = 3.6
+
+/** Draws ornaments with their origin at (x, y), `scale` canvas px per art unit. */
+function drawFestiveArt(context: CanvasRenderingContext2D, art: FestiveArt[], x: number, y: number, scale: number) {
+  context.save()
+  context.translate(x, y)
+  context.scale(scale, scale)
+  context.lineCap = 'round'
+  for (const entry of art) {
+    const size = entry.scale ?? 1
+    context.save()
+    context.translate(entry.x ?? 0, entry.y ?? 0)
+    context.rotate((entry.rotate ?? 0) * Math.PI / 180)
+    context.scale(entry.flip ? -size : size, size)
+    for (const shape of entry.shapes) {
+      const path = new Path2D(shape.d)
+      context.globalAlpha = shape.opacity ?? 1
+      if (shape.fill) {
+        context.fillStyle = shape.fill
+        context.fill(path)
+      }
+      if (shape.stroke) {
+        context.strokeStyle = shape.stroke
+        context.lineWidth = shape.strokeWidth ?? 1
+        context.stroke(path)
+      }
+    }
+    context.restore()
+  }
+  context.restore()
+}
+
+/** Snow, or fireworks and confetti, of a festive accent; other accents draw nothing. */
+export function drawFestiveScenery(context: CanvasRenderingContext2D, colors: AccentColors, layer: 'back' | 'front', width: number, height: number) {
+  const theme = festiveThemeOf(colors)
+  if (!theme) return
+  const unit = Math.min(width, height) / 1080
+  drawFestiveArt(context, [{ shapes: festiveScenery(theme, layer, width / unit, height / unit, STILL_SECONDS) }], 0, 0, unit)
+}
+
+/** Baubles from the top edge, for templates without a logo frame around their hero. */
+export function drawTopOrnaments(context: CanvasRenderingContext2D, colors: AccentColors, width: number, height: number) {
+  const theme = festiveThemeOf(colors)
+  const unit = Math.min(width, height) / 1080
+  if (theme) drawFestiveArt(context, topOrnaments(theme, width / unit, height / unit, STILL_SECONDS), 0, 0, unit)
+}
+
+/** Snow heaped on the top corners of a box, in the Christmas style. */
+function drawSnowDrifts(scene: Scene, left: number, right: number, top: number, scale = 1) {
+  if (festiveThemeOf(scene.colors) !== 'christmas') return
+  drawFestiveArt(scene.context, [{ shapes: SNOW_DRIFT, scale }], left, top, scene.u)
+  drawFestiveArt(scene.context, [{ shapes: SNOW_DRIFT, scale: scale * 0.7, flip: true }], right, top, scene.u)
+}
+
 // ── Blocks ──────────────────────────────────────────────────────────────────
 
 /** The wordmark once, small, with an optional presenter line under it. */
@@ -287,6 +347,8 @@ export function logoBlock(scene: Scene, widthPx: number, presents?: string): Blo
       context.shadowBlur = 18 * u
       context.drawImage(art, cx - art.width / 2, top)
       context.restore()
+      const theme = festiveThemeOf(colors)
+      if (theme) drawFestiveArt(context, logoOrnaments(theme, 'wordmark', STILL_SECONDS), cx - art.width / 2, top, art.width / BRAND_LOGOS.wordmark.width)
       if (presents) drawKicker(scene, presents, cx, top + art.height + gap, { size: kicker })
     },
   }
@@ -431,6 +493,8 @@ export function heroFrameBlock(scene: Scene, text: string, frameWidth: number): 
       context.shadowBlur = 16 * u
       context.drawImage(art, left, top - WORDMARK_RULES.top * scale)
       context.restore()
+      const theme = festiveThemeOf(colors)
+      if (theme) drawFestiveArt(context, logoOrnaments(theme, 'wordmark-rules', STILL_SECONDS), left, top - WORDMARK_RULES.top * scale, scale)
       const centre = { x: left + WORDMARK_BAND.x * scale, y: top + (WORDMARK_BAND.y - WORDMARK_RULES.top) * scale }
       const size = band.height * 0.86
       drawGradientText(scene, text.toUpperCase(), centre.x, centre.y, size, band.width * 0.98, { rotate: TILT })
@@ -439,7 +503,7 @@ export function heroFrameBlock(scene: Scene, text: string, frameWidth: number): 
 }
 
 /** The wordmark's bottom neon rule on its own, under a hero. */
-export function neonRuleBlock(scene: Scene, width: number): Block {
+export function neonRuleBlock(scene: Scene, width: number, ornaments = true): Block {
   const { context, colors, assets, u, cx } = scene
   const spec = BRAND_LOGOS.wordmark
   const [x, y, w, h] = spec.layers['rule-bottom']
@@ -453,6 +517,8 @@ export function neonRuleBlock(scene: Scene, width: number): Block {
       context.shadowBlur = 14 * u
       context.drawImage(art, cx - width / 2 - x * scale, top - y * scale)
       context.restore()
+      const theme = festiveThemeOf(colors)
+      if (theme && ornaments) drawFestiveArt(context, ruleOrnaments(theme, width, STILL_SECONDS), cx - width / 2, top, 1)
     },
   }
 }
@@ -533,6 +599,7 @@ export function infoBlock(scene: Scene, rows: InfoRow[], maxWidth: number): Bloc
       context.strokeStyle = `${colors.accent}aa`
       context.stroke()
       context.restore()
+      drawSnowDrifts(scene, -width / 2 + lean, width / 2 + lean, -height / 2)
 
       let y = -height / 2 + padY
       rows.forEach((row, index) => {
@@ -596,14 +663,17 @@ export function ctaBlock(scene: Scene, text: string, maxWidth: number, align: Ca
       context.fillStyle = fill
       context.fill()
       context.shadowBlur = 0
+      const theme = festiveThemeOf(colors)
+      const lean = Math.tan(12 * Math.PI / 180) * height / 2
+      drawSnowDrifts(scene, -width / 2 + lean, width / 2 + lean, -height / 2, 0.75)
       context.transform(1, 0, SKEW, 1, 0, 0)
       setFont(context, 900, size, DISPLAY_FONT, true)
       setTracking(context, 2 * u)
       context.textAlign = 'center'
       context.textBaseline = 'middle'
-      context.shadowColor = 'rgba(0,0,0,.35)'
+      context.shadowColor = theme === 'new-year' ? 'transparent' : 'rgba(0,0,0,.35)'
       context.shadowBlur = 12 * u
-      context.fillStyle = '#ffffff'
+      context.fillStyle = theme ? FESTIVE_TUNING[theme].buttonInk : '#ffffff'
       context.fillText(label, 0, size * 0.04, textWidth)
       context.restore()
     },
@@ -627,6 +697,7 @@ export function drawElectricEdge(scene: Scene, x: number, y: number, width: numb
   context.strokeStyle = colors.accent
   context.strokeRect(x - 4 * u, y - 4 * u, width + 8 * u, height + 8 * u)
   context.restore()
+  drawSnowDrifts(scene, x, x + width, y)
 }
 
 /** Stacks `blocks` with `gap` between them; returns the total height. */
