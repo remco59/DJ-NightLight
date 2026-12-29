@@ -6,7 +6,9 @@ import type { LucideIconName } from '../shared/lucide-icons'
 import { MOTION_ACCENTS, countUp, iconProp, listProp, parseGigRow, parseStatRow, parseTourRow, selectProp, textProp, type MotionTemplateKey } from '../shared/video-templates'
 import { FESTIVE_TUNING, festiveThemeOf as themeOf, logoOrnaments, ruleOrnaments, topOrnaments, type LogoOrnamentKind } from '../shared/festive-art'
 import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine, waitForItTiming, yearChangeAt, yearIntroLocks, yearStatFrames, yearTourFrames, type WaitForItKey } from '../shared/template-sounds'
-import { safeInsets } from '../shared/template-layout'
+import { centredWidth, isTall, safeInsets } from '../shared/template-layout'
+import { TEMPLATE_FPS, toProjectFrames } from '../shared/template-time'
+import { fitLines, fitSize, textEms, wrapText } from '../shared/text-fit'
 import { stagger } from './animation'
 import { BRAND_LOGOS, type BrandLogo } from './brand-logo'
 import { FestiveOrnaments, FestiveScenery, Hat, SnowDrifts, TextHat } from './festive'
@@ -25,10 +27,10 @@ import { MediaFill } from './media'
 // gradient and sits between the logo's own neon rules.
 
 export type TemplateRenderProps = {
+  /** The item with its duration in template frames. */
   item: GraphicItem
-  /** Frame relative to the item start. */
+  /** Template frame (30 fps clock, see template-time.ts) relative to the item start; may be fractional. */
   frame: number
-  fps: number
   /** Virtual canvas size (short side = 1080). */
   width: number
   height: number
@@ -84,9 +86,11 @@ function ctaLabel(text: string, icon: LucideIconName | null) {
 //              InfoPanel or as a LeadIn line
 //   3 support  presenter line, source, handle, counters: Kicker, TYPE.support
 //   action     the CTA: a Pill, never more than one, always at the bottom
+// Text is read on a phone, where 1080 units are about 390 points wide: nothing
+// goes below TYPE.support unless a long text has to shrink to fit.
 // The logo's bolt strikes once per screen, so it never competes with the hero.
 
-const TYPE = { fact: 44, lead: 54, support: 28, cta: 40 } as const
+const TYPE = { fact: 44, lead: 54, support: 38, cta: 40 } as const
 
 // ── Logo building blocks ────────────────────────────────────────────────────
 
@@ -112,12 +116,14 @@ function gradientText(colors: Colors, glowSize = 22, deep = false): React.CSSPro
     ...display,
     color: 'transparent',
     backgroundImage: deep
-      ? `linear-gradient(180deg, ${colors.soft} 0%, ${colors.accent} 55%, ${colors.glow} 100%)`
-      : `linear-gradient(180deg, #ffffff 0%, ${colors.soft} 42%, ${colors.accent} 100%)`,
+      ? `linear-gradient(180deg, ${colors.soft} 12%, ${colors.accent} 55%, ${colors.glow} 88%)`
+      : `linear-gradient(180deg, #ffffff 12%, ${colors.soft} 44%, ${colors.accent} 88%)`,
     WebkitBackgroundClip: 'text',
     backgroundClip: 'text',
-    // Italic glyphs overhang their box; pad so the clipped gradient keeps the tail.
-    paddingInline: '0.08em',
+    // The gradient only paints inside the box, while slanted letters lean out of it and
+    // accents rise above it: pad the box, and take most of that back as margin.
+    padding: '0.18em 0.26em',
+    margin: '-0.18em',
     filter: `drop-shadow(0 0 ${glowSize}px ${colors.glow}) drop-shadow(0 12px 30px rgba(0,0,0,.7))`,
   }
 }
@@ -152,6 +158,11 @@ function flicker(frame: number, seed: string, from: number) {
   return roll > 0.3 ? 1 : roll > 0.12 ? 0.45 : 0
 }
 
+/** Arcs in a complete logo: they never go dark, or the gap they leave in its glow would show. */
+function steadyArcs(frame: number, seed: string, from: number) {
+  return frame < from ? 0 : Math.max(0.7, flicker(frame, seed, from))
+}
+
 /**
  * Something hitting its place: overshoot, then a bright flash that settles.
  * `base` transforms and filters are kept underneath the hit.
@@ -165,9 +176,11 @@ function slam(t: number, from = 1.5, base: React.CSSProperties = {}): React.CSSP
   }
 }
 
-/** Clip that wipes content in from the left. */
-function wipe(t: number): React.CSSProperties {
-  return { clipPath: `inset(-40% ${(1 - t) * 100}% -40% -10%)` }
+/** Wipes text in from the left with a soft edge, leaving room for its glow and shadow on every side. */
+const SoftWipe: React.FC<{ progress: number, children?: React.ReactNode }> = ({ progress, children }) => {
+  const edge = progress * 125
+  const mask = progress < 1 ? `linear-gradient(98deg, #000 ${edge - 25}%, transparent ${edge}%)` : undefined
+  return h('div', { style: { flexShrink: 0, padding: 100, margin: -100, WebkitMaskImage: mask, maskImage: mask } }, children)
 }
 
 function ringMask(t: number): React.CSSProperties {
@@ -188,10 +201,11 @@ const LogoArt: React.FC<{
   colors: Colors
   layer?: LayerStyle
   style?: React.CSSProperties
+  /** Draw the versions with soft edges, for layers shown without the rest of the logo. */
+  solo?: boolean
   /** Parts of the logo that carry holiday ornaments in a festive style, appearing at `from`. */
   ornaments?: { kind: LogoOrnamentKind, frame: number, from: number }
-}> = ({ logo, width, colors, layer, style, ornaments }) => {
-  const { fps } = useVideoConfig()
+}> = ({ logo, width, colors, layer, style, solo, ornaments }) => {
   const spec = BRAND_LOGOS[logo]
   const scale = width / spec.width
   const theme = themeOf(colors)
@@ -203,7 +217,7 @@ const LogoArt: React.FC<{
       if (extra === null) return null
       return h(Img, {
         key: name,
-        src: staticFile(`brand/logo/${logo}-${name}.webp`),
+        src: staticFile(`brand/logo/${logo}-${name}${solo ? '-solo' : ''}.webp`),
         style: { position: 'absolute', left: x * scale, top: y * scale, width: w * scale, height: hh * scale, maxWidth: 'none', ...extra },
       })
     }),
@@ -215,7 +229,7 @@ const LogoArt: React.FC<{
     { style: { position: 'relative', width, height: spec.height * scale, ...style } },
     art,
     ornaments
-      ? h(FestiveOrnaments, { art: logoOrnaments(theme, ornaments.kind, ornaments.frame / fps), scale, style: { opacity: reveal(ornaments.frame, ornaments.from, 8) } })
+      ? h(FestiveOrnaments, { art: logoOrnaments(theme, ornaments.kind, ornaments.frame / TEMPLATE_FPS), scale, style: { opacity: reveal(ornaments.frame, ornaments.from, 8) } })
       : null,
   )
 }
@@ -230,7 +244,7 @@ const ArcBurst: React.FC<{
   h(
     AbsoluteFill,
     { style: { alignItems: 'center', justifyContent: 'center', opacity, pointerEvents: 'none' } },
-    h(LogoArt, { logo, width, colors, layer: only('arcs'), style: { position: 'absolute' } }),
+    h(LogoArt, { logo, width, colors, solo: true, layer: only('arcs'), style: { position: 'absolute' } }),
   )
 
 /**
@@ -260,6 +274,7 @@ const RuleFrame: React.FC<{
       logo: 'wordmark',
       width,
       colors,
+      solo: true,
       style: { position: 'absolute', left: 0, top: -WORDMARK_RULES.top * scale },
       ornaments: { kind: 'wordmark-rules', frame, from: start + 12 },
       layer: (name) => {
@@ -290,22 +305,56 @@ const RuleFrame: React.FC<{
   )
 }
 
+/** Room in em that slanted gradient text takes besides its letters: its padding and the lean of the last letter. */
+const LEAN = 0.3
+
+/** How far band text may run past the letter band on both sides together; the rules are longer than the band. */
+const BAND_OVERHANG = 1.08
+
+function bandSize(band: { width: number, height: number }, text: string) {
+  return fitSize(text, band.width * BAND_OVERHANG, band.height * 0.86, { extra: LEAN })
+}
+
+/** Width of a rule frame starting at `left` whose band text ends at the right inset; its neon may run past. */
+function ruleFrameWidth(left: number, right: number, max: number) {
+  const bandEnd = (WORDMARK_BAND.x + (WORDMARK_BAND.width * BAND_OVERHANG) / 2) / BRAND_LOGOS.wordmark.width
+  return Math.min(max, (right - left) / bandEnd)
+}
+
+/**
+ * A soft dark patch behind the (positioned) parent's text, for templates that
+ * leave the footage undimmed: light or busy shots would swallow the text.
+ */
+const TextShade: React.FC<{ opacity: number }> = ({ opacity }) =>
+  h('div', {
+    style: {
+      position: 'absolute',
+      inset: '-60% -22%',
+      background: 'radial-gradient(closest-side, rgba(5,3,10,.7) 0%, rgba(5,3,10,.62) 35%, rgba(5,3,10,.34) 62%, rgba(5,3,10,.1) 84%, transparent 100%)',
+      transform: TILT,
+      opacity,
+    },
+  })
+
 /** Custom text sized to fill a rule-frame band. */
 function bandText(colors: Colors, band: { width: number, height: number }, text: string, reveal01: number): React.ReactNode {
   return h(
-    'div',
-    {
-      style: {
-        ...gradientText(colors, Math.max(10, band.height * 0.14)),
-        fontSize: Math.min(band.height * 0.86, band.width / (0.66 * Math.max(4, text.length))),
-        lineHeight: 1,
-        letterSpacing: -2,
-        whiteSpace: 'nowrap',
-        transform: 'skewX(-8deg)',
-        ...wipe(reveal01),
+    SoftWipe,
+    { progress: reveal01 },
+    h(
+      'div',
+      {
+        style: {
+          ...gradientText(colors, Math.max(10, band.height * 0.14)),
+          fontSize: bandSize(band, text),
+          lineHeight: 1,
+          letterSpacing: -2,
+          whiteSpace: 'nowrap',
+          transform: 'skewX(-8deg)',
+        },
       },
-    },
-    text,
+      text,
+    ),
   )
 }
 
@@ -318,7 +367,7 @@ const NeonRule: React.FC<{
 }> = ({ colors, width, progress, style }) => {
   const [, , w, hh] = BRAND_LOGOS.wordmark.layers['rule-bottom']
   return h(Img, {
-    src: staticFile('brand/logo/wordmark-rule-bottom.webp'),
+    src: staticFile('brand/logo/wordmark-rule-bottom-solo.webp'),
     style: {
       display: 'block',
       width,
@@ -368,6 +417,7 @@ const RingBadge: React.FC<{
       logo: 'emblem',
       width,
       colors,
+      solo: true,
       style: { position: 'absolute', left: 0, top: 0 },
       ornaments: { kind: 'emblem-ring', frame, from: start + 16 },
       layer: (name) => {
@@ -399,7 +449,7 @@ const WordmarkBuild: React.FC<{
       if (name === 'rule-top') return { clipPath: `inset(-20% ${(1 - reveal(frame, start, 12)) * 100}% -20% 0)` }
       if (name === 'rule-bottom') return { clipPath: `inset(-20% 0 -20% ${(1 - reveal(frame, start + 2, 12)) * 100}%)` }
       if (name === 'bolt') return slam(reveal(frame, boltAt, 6), 1.8)
-      if (name === 'arcs') return { opacity: flicker(frame, `${seed}-arcs`, boltAt + 2) }
+      if (name === 'arcs') return { opacity: steadyArcs(frame, `${seed}-arcs`, boltAt + 2) }
       const index = WORDMARK_LETTERS.indexOf(name as typeof WORDMARK_LETTERS[number])
       return slam(reveal(frame, start + 4 + index * step, 8))
     },
@@ -425,7 +475,7 @@ const EmblemBuild: React.FC<{
     layer: (name) => {
       if (name === 'frame') return ringMask(ring)
       if (name === 'bolt') return slam(reveal(frame, boltAt, 6), 1.8)
-      if (name === 'arcs') return { opacity: flicker(frame, `${seed}-arcs`, boltAt + 2) }
+      if (name === 'arcs') return { opacity: steadyArcs(frame, `${seed}-arcs`, boltAt + 2) }
       const index = EMBLEM_LETTERS.indexOf(name as typeof EMBLEM_LETTERS[number])
       return slam(reveal(frame, start + 4 + index * step, 8))
     },
@@ -484,7 +534,7 @@ const EdgeArcs: React.FC<{
     [0, 180].map(turn =>
       h(Img, {
         key: turn,
-        src: staticFile('brand/logo/emblem-arcs.webp'),
+        src: staticFile('brand/logo/emblem-arcs-solo.webp'),
         style: {
           position: 'absolute',
           left: '-14%',
@@ -529,6 +579,14 @@ const Pill: React.FC<{
   )
 }
 
+/** Letter spacing of support text in em. */
+const KICKER_SPACING = 0.14
+
+/** Size at which a support line fits `room` on one line; very long lines wrap instead of getting tiny. */
+function kickerSize(text: string, room: number) {
+  return Math.max(TYPE.support * 0.8, fitSize(text, room, TYPE.support, { font: 'body', spacing: KICKER_SPACING }))
+}
+
 /** Support text (level 3): small, letter-spaced, in the soft accent. */
 const Kicker: React.FC<{
   colors: Colors
@@ -536,7 +594,7 @@ const Kicker: React.FC<{
   style?: React.CSSProperties
   children?: React.ReactNode
 }> = ({ colors, size = TYPE.support, style, children }) =>
-  h('div', { style: { ...body, fontSize: size, fontWeight: 800, letterSpacing: size * 0.36, color: colors.soft, textShadow: `0 0 16px ${colors.glow}`, ...style } }, children)
+  h('div', { style: { ...body, fontSize: size, fontWeight: 800, letterSpacing: size * KICKER_SPACING, color: colors.soft, textShadow: `0 0 16px ${colors.glow}`, ...style } }, children)
 
 const EqBars: React.FC<{
   colors: Colors
@@ -580,14 +638,17 @@ const LeadIn: React.FC<{
   frame: number
   start: number
   size?: number
-  children?: React.ReactNode
-}> = ({ colors, frame, start, size = TYPE.lead, children }) =>
+  /** Width the line has to fit in. */
+  room: number
+  text: string
+}> = ({ colors, frame, start, size = TYPE.lead, room, text }) =>
   h(
     'div',
     {
       style: slam(reveal(frame, start, 8), 1.3, {
         ...display,
-        fontSize: size,
+        maxWidth: room,
+        fontSize: Math.max(size * 0.7, fitSize(text, room, size, { spacing: 0.04, extra: LEAN })),
         lineHeight: 1,
         letterSpacing: 2,
         textAlign: 'center',
@@ -595,7 +656,7 @@ const LeadIn: React.FC<{
         transform: `${TILT} skewX(-8deg)`,
       }),
     },
-    children,
+    text,
   )
 
 type InfoRowData = { key: string, icon: LucideIconName | null, text: string, detail?: string }
@@ -606,12 +667,16 @@ const InfoPanel: React.FC<{
   frame: number
   start: number
   rows: InfoRowData[]
-}> = ({ colors, frame, start, rows }) => {
+  /** Widest the whole panel may get. */
+  room: number
+}> = ({ colors, frame, start, rows, room }) => {
   // Keep the text column aligned when only some rows have an icon.
   const withIcons = rows.some(row => row.icon)
+  // What is left next to the padding, the icons and the slant of the box.
+  const textRoom = room - 130 - (withIcons ? 66 : 0)
   return h(
     NeonPanel,
-    { colors, style: { padding: '26px 48px', minWidth: 560, opacity: reveal(frame, start, 10) } },
+    { colors, style: { padding: '26px 48px', minWidth: Math.min(560, room), maxWidth: room, opacity: reveal(frame, start, 10) } },
     h(
       'div',
       { style: { display: 'flex', flexDirection: 'column', gap: 20 } },
@@ -626,8 +691,8 @@ const InfoPanel: React.FC<{
           h(
             'div',
             null,
-            h('div', { style: { ...display, fontStyle: 'normal', fontSize: TYPE.fact, lineHeight: 1.1, whiteSpace: 'pre-line' } }, row.text),
-            row.detail ? h(Kicker, { colors, style: { marginTop: 6 } }, row.detail) : null,
+            h('div', { style: { ...display, fontStyle: 'normal', fontSize: Math.max(TYPE.support * 0.85, fitSize(row.text, textRoom, TYPE.fact)), lineHeight: 1.1, whiteSpace: 'pre-line' } }, row.text),
+            row.detail ? h(Kicker, { colors, size: kickerSize(row.detail, textRoom), style: { marginTop: 6 } }, row.detail) : null,
           ),
         )
       }),
@@ -667,13 +732,14 @@ const GigAnnouncement: React.FC<TemplateRenderProps> = ({ item, frame, width, he
   ].filter(row => row.text)
   const landscape = width > height
   const safe = safeInsets(width, height)
+  const room = landscape ? 860 : centredWidth(width, height)
   // Square canvases get a tighter stack so the CTA keeps clear of the edge.
   const k = !landscape && height < 1400 ? 0.8 : 1
   const heroAt = 12
   const title = h(
     'div',
     { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 } },
-    headline ? h(LeadIn, { colors, frame, start: 8, size: TYPE.lead * k }, headline) : null,
+    headline ? h(LeadIn, { colors, frame, start: 8, size: TYPE.lead * k, room, text: headline }) : null,
     date
       ? h(RuleFrame, { colors, width: Math.min(width - 60, landscape ? 900 : 1040) * (landscape ? 1 : Math.max(k, 0.9)), frame, start: heroAt, bolt: false, seed: `gig-hero-${item.id}`, content: band => bandText(colors, band, date, reveal(frame, heroAt + 4, 12)) })
       : null,
@@ -682,7 +748,7 @@ const GigAnnouncement: React.FC<TemplateRenderProps> = ({ item, frame, width, he
   const bottom = h(
     'div',
     { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 30, transform: k < 1 ? `scale(${k})` : undefined, transformOrigin: 'bottom center' } },
-    facts.length ? h(InfoPanel, { colors, frame, start: 26, rows: facts }) : null,
+    facts.length ? h(InfoPanel, { colors, frame, start: 26, rows: facts, room: Math.min(room, 860) }) : null,
     cta ? h(CtaButton, { colors, frame, start: 38, icon: iconOf(item, 'ctaIcon'), label: cta }) : null,
   )
   if (landscape) {
@@ -695,26 +761,29 @@ const GigAnnouncement: React.FC<TemplateRenderProps> = ({ item, frame, width, he
   }
   return h(
     AbsoluteFill,
-    { style: { padding: k < 1 ? '40px 40px 70px' : `${safe.top - 120}px 40px ${safe.bottom}px`, alignItems: 'center' } },
+    { style: { padding: k < 1 ? '40px 40px 70px' : `${safe.top}px 40px ${safe.bottom}px`, alignItems: 'center' } },
     header,
     // Hero, facts and CTA read as one group in the space below the logo.
-    h('div', { style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: k < 1 ? 40 : 90 } }, title, bottom),
+    h('div', { style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: k < 1 ? 40 : 70 } }, title, bottom),
   )
 }
 
-const RecapIntro: React.FC<TemplateRenderProps> = ({ item, frame, fps, width }) => {
+const RecapIntro: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
   const theme = themeOf(colors)
   const props = item.templateProps
   const headline = textProp(props, 'headline')
-  const headlineSize = Math.min(170, 2000 / Math.max(8, headline.length))
+  const room = Math.min(centredWidth(width, height), 1300)
+  const { lines, size: headlineSize } = fitLines(headline, room, 200, 3, { extra: LEAN })
+  const kicker = textProp(props, 'kicker')
+  const meta = textProp(props, 'meta')
   const hit = reveal(frame, 4, 8)
   // RGB-split glitch on the beat, in the logo's colours.
   const split = interpolate(frame % 24, [0, 3, 6], [10, 0, 0], { extrapolateRight: 'clamp' })
   return h(
     AbsoluteFill,
     { style: { alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 80, gap: 30 } },
-    textProp(props, 'kicker') ? h(Kicker, { colors, style: { opacity: reveal(frame, 0, 8) } }, textProp(props, 'kicker')) : null,
+    kicker ? h(Kicker, { colors, size: kickerSize(kicker, room), style: { opacity: reveal(frame, 0, 8) } }, kicker) : null,
     h(
       'div',
       { style: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', transform: TILT } },
@@ -728,25 +797,25 @@ const RecapIntro: React.FC<TemplateRenderProps> = ({ item, frame, fps, width }) 
             fontSize: headlineSize,
             lineHeight: 0.9,
             letterSpacing: -6,
-            maxWidth: Math.min(width - 120, 1300),
+            whiteSpace: 'pre',
             transform: 'skewX(-8deg)',
             filter: `drop-shadow(${split}px 0 0 ${colors.glow}) drop-shadow(${-split}px 0 0 ${colors.soft}) drop-shadow(0 0 30px ${colors.glow}) drop-shadow(0 12px 30px rgba(0,0,0,.7))`,
           }),
         },
         theme && headline ? h(TextHat, { theme, fontSize: headlineSize }) : null,
-        headline,
+        lines.join('\n'),
       ),
       theme
         ? h(
             'div',
             { style: { position: 'relative', width: 620 } },
-            h(FestiveOrnaments, { art: ruleOrnaments(theme, 620, frame / fps), style: { top: -20, opacity: reveal(frame, 22, 8) } }),
+            h(FestiveOrnaments, { art: ruleOrnaments(theme, 620, frame / TEMPLATE_FPS), style: { top: -20, opacity: reveal(frame, 22, 8) } }),
           )
         : null,
       h(NeonRule, { colors, width: 620, progress: reveal(frame, 12, 14), style: { marginTop: -20 } }),
     ),
-    textProp(props, 'meta')
-      ? h('div', { style: { ...display, fontStyle: 'normal', fontSize: TYPE.fact, textShadow: glow(colors, 26), transform: TILT, opacity: reveal(frame, 18, 10) } }, textProp(props, 'meta'))
+    meta
+      ? h('div', { style: { ...display, fontStyle: 'normal', maxWidth: room, fontSize: Math.max(TYPE.support * 0.85, fitSize(meta, room, TYPE.fact)), textShadow: glow(colors, 26), transform: TILT, opacity: reveal(frame, 18, 10) } }, meta)
       : null,
   )
 }
@@ -765,7 +834,7 @@ function parseStars(rating: string): boolean[] {
   return Number.isFinite(number) && number > 0 ? [...Array(5)].map((_, index) => index < Math.min(5, number)) : []
 }
 
-const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, fps, width, height }) => {
+const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
   const theme = themeOf(colors)
   const stars = parseStars(textProp(item.templateProps, 'rating') ?? '')
@@ -773,16 +842,15 @@ const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, fps, width, h
   const source = textProp(item.templateProps, 'source')
   const safe = safeInsets(width, height)
   const landscape = width > height
-  const contentWidth = Math.min(width - 140, landscape ? 980 : 900)
-  const top = landscape ? 80 : Math.max(90, safe.top - 90)
-  const quoteSize = landscape ? 52 : height / width > 1.5 ? 62 : 54
+  const contentWidth = Math.min(centredWidth(width, height), landscape ? 1100 : 900)
+  const quoteSize = landscape ? 52 : isTall(width, height) ? 62 : 54
   const ratingWidth = Math.min(contentWidth * .5, 460)
 
   return h(
     AbsoluteFill,
     {
       style: {
-        padding: `${top}px 70px ${Math.max(90, safe.bottom - 120)}px`,
+        padding: `${safe.top}px 0 ${safe.bottom}px`,
         alignItems: 'center',
         justifyContent: 'center',
       },
@@ -792,7 +860,7 @@ const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, fps, width, h
       width: Math.max(width, height) * 1.02,
       opacity: flicker(frame, `review-arcs-${item.id}`, 14) * .45,
     }),
-    theme ? h(FestiveOrnaments, { art: topOrnaments(theme, width, height, frame / fps) }) : null,
+    theme ? h(FestiveOrnaments, { art: topOrnaments(theme, width, height, frame / TEMPLATE_FPS) }) : null,
     h(
       'div',
       {
@@ -840,7 +908,7 @@ const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, fps, width, h
               style: {
                 ...body,
                 marginTop: 40,
-                maxWidth: contentWidth * .9,
+                maxWidth: contentWidth,
                 color: '#fff',
                 fontSize: quoteSize,
                 fontWeight: 800,
@@ -860,9 +928,10 @@ const ReviewQuote: React.FC<TemplateRenderProps> = ({ item, frame, fps, width, h
             Kicker,
             {
               colors,
+              size: kickerSize(source.toUpperCase(), contentWidth),
               style: {
                 marginTop: 42,
-                maxWidth: contentWidth * .82,
+                maxWidth: contentWidth,
                 lineHeight: 1.35,
                 opacity: reveal(frame, 28, 10),
               },
@@ -889,15 +958,28 @@ const UpcomingGigs: React.FC<TemplateRenderProps> = ({ item, frame, width, heigh
   const header = h(
     'div',
     { key: 'header', style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 } },
-    h(RuleFrame, { colors, width: landscape ? 760 : Math.min(width - 60, 940), frame, seed: `gigs-rules-${item.id}`, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) }),
+    h(RuleFrame, { colors, width: landscape ? 760 : Math.min(width - 60, 900), frame, seed: `gigs-rules-${item.id}`, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) }),
     textProp(props, 'kicker') ? h(Kicker, { colors, style: { transform: TILT, opacity: reveal(frame, 12, 10) } }, textProp(props, 'kicker')) : null,
   )
   const dateIcon = iconOf(item, 'dateIcon')
   const timeIcon = iconOf(item, 'timeIcon')
   const placeIcon = iconOf(item, 'placeIcon')
-  // Shrink the rows when they would not fit (square canvases, six gigs).
-  const listSpace = landscape ? height - 220 : height - (safe.top - 60) - safe.bottom - 500
-  const k = Math.min(1, listSpace / Math.max(1, gigs.length * 153 + 20))
+  // Instagram's buttons sit on the right, so the whole column moves with the safe area.
+  const tall = isTall(width, height)
+  const padding = tall ? safe : { top: safe.top - 60, bottom: safe.bottom, left: 70, right: 70 }
+  const listWidth = landscape ? 860 : Math.min(900, width - padding.left - padding.right)
+  const dateColumn = dateIcon ? 250 : 205
+  // Six gigs or long names first take the air between the rows; only then does the text shrink.
+  const listSpace = (landscape ? height - 160 : height - padding.top - padding.bottom - 460) - 26
+  const textHeight = (scale: number) => gigs.reduce((sum, gig) => {
+    const titleRoom = listWidth - (80 + dateColumn + 24) * scale
+    const lines = wrapText(gig.title, titleRoom, TYPE.fact * scale, { font: 'body' }).length
+    return sum + (lines * TYPE.fact * 1.1 + (gig.time || gig.place ? 10 + TYPE.support * 1.2 : 0)) * scale
+  }, 0)
+  const MIN_ROW_PADDING = 12
+  let k = 1
+  while (k > 0.5 && textHeight(k) + gigs.length * 2 * MIN_ROW_PADDING * k > listSpace) k -= 0.02
+  const rowPadding = Math.max(MIN_ROW_PADDING, Math.min(30, (listSpace - textHeight(k)) / Math.max(1, gigs.length * 2) / k))
   const dateSize = 42 * k
   const iconStyle = (size: number): React.CSSProperties => ({ display: 'flex', flexShrink: 0, color: colors.soft, filter: `drop-shadow(0 0 8px ${colors.glow})`, fontSize: size })
   // A straight card, so long lists keep their icons inside, with the electric edge.
@@ -912,10 +994,10 @@ const UpcomingGigs: React.FC<TemplateRenderProps> = ({ item, frame, width, heigh
           key: `${gig.date}-${index}`,
           style: {
             display: 'grid',
-            gridTemplateColumns: `${(dateIcon ? 250 : 205) * k}px 1fr`,
+            gridTemplateColumns: `${dateColumn * k}px 1fr`,
             gap: 24 * k,
             alignItems: 'center',
-            padding: `${32 * k}px 0`,
+            padding: `${rowPadding * k}px 0`,
             borderBottom: index === gigs.length - 1 ? 'none' : `1px solid ${colors.accent}40`,
             opacity: reveal(frame, listAt + index * 4, 10),
             transform: `translateX(${(1 - reveal(frame, listAt + index * 4, 10)) * 80}px)`,
@@ -929,7 +1011,7 @@ const UpcomingGigs: React.FC<TemplateRenderProps> = ({ item, frame, width, heigh
             'div',
             null,
             // Same italic as the date and indented along its slant, so both start on one line.
-            gig.day ? h('div', { style: { ...display, fontSize: 22 * k, letterSpacing: 5 * k, color: colors.soft, lineHeight: 1.1, paddingLeft: dateSize * 0.28 } }, gig.day) : null,
+            gig.day ? h('div', { style: { ...display, fontSize: 30 * k, letterSpacing: 4 * k, color: colors.soft, lineHeight: 1.1, paddingLeft: dateSize * 0.28 } }, gig.day) : null,
             h('div', { style: { ...gradientText(colors, 14), fontSize: dateSize, lineHeight: 1.05, whiteSpace: 'nowrap' } }, gig.date),
           ),
         ),
@@ -945,7 +1027,7 @@ const UpcomingGigs: React.FC<TemplateRenderProps> = ({ item, frame, width, heigh
                   h(
                     'span',
                     { key: part.key, style: { ...body, display: 'flex', alignItems: 'center', gap: 10 * k, fontSize: TYPE.support * k, fontWeight: part.key === 'time' ? 800 : 500, color: colors.soft } },
-                    part.icon ? h('span', { style: iconStyle(28 * k) }, h(LucideIcon, { name: part.icon })) : null,
+                    part.icon ? h('span', { style: iconStyle(32 * k) }, h(LucideIcon, { name: part.icon })) : null,
                     part.text,
                   ),
                 ),
@@ -956,7 +1038,7 @@ const UpcomingGigs: React.FC<TemplateRenderProps> = ({ item, frame, width, heigh
     })
   const list = h(
     'div',
-    { key: 'list', style: { position: 'relative', width: '100%', maxWidth: landscape ? 860 : 900, opacity: reveal(frame, listAt - 2, 8) } },
+    { key: 'list', style: { position: 'relative', width: '100%', maxWidth: listWidth, opacity: reveal(frame, listAt - 2, 8) } },
     h(EdgeArcs, { colors, frame, seed: `gigs-arcs-${item.id}`, from: listAt + 4 }),
     h(
       NeonPanel,
@@ -976,7 +1058,7 @@ const UpcomingGigs: React.FC<TemplateRenderProps> = ({ item, frame, width, heigh
   }
   return h(
     AbsoluteFill,
-    { style: { padding: `${safe.top - 60}px 70px ${safe.bottom}px`, alignItems: 'center', gap: 34 } },
+    { style: { padding: `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`, alignItems: 'center', gap: 30 } },
     header,
     list,
     ctaNode ? h('div', { style: { marginTop: 'auto' } }, ctaNode) : null,
@@ -1024,7 +1106,7 @@ const LogoSting: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
     kicker ? h(Kicker, { colors, style: { transform: TILT, opacity: reveal(frame, 2, 8) } }, kicker) : null,
     h(WordmarkBuild, { colors, width: Math.min(width - 80, 1000), frame, start: 0, seed: `sting-${item.id}`, step: 1 }),
     h(WaveMark, { colors, frame, start: 12, height: 90 }),
-    tagline ? h(Kicker, { colors, style: { opacity: reveal(frame, 18, 10) } }, tagline) : null,
+    tagline ? h(Kicker, { colors, size: kickerSize(tagline, 820), style: { opacity: reveal(frame, 18, 10) } }, tagline) : null,
     h(AbsoluteFill, { style: { background: `radial-gradient(circle, #ffffff, ${colors.soft})`, opacity: flash } }),
   )
 }
@@ -1033,31 +1115,40 @@ const LowerThird: React.FC<TemplateRenderProps> = ({ item, frame, width, height 
   const colors = colorsFor(item)
   const title = textProp(item.templateProps, 'title')
   const subtitle = textProp(item.templateProps, 'subtitle')
-  const emblemWidth = 230
-  const frameWidth = Math.min(width - emblemWidth - 60, 800)
+  const safe = safeInsets(width, height)
+  const emblemWidth = 200
+  const overlap = 60
+  const frameWidth = ruleFrameWidth(safe.left + emblemWidth - overlap, width - safe.right, 860)
   return h(
     AbsoluteFill,
     null,
     h(
       'div',
-      { style: { position: 'absolute', left: 30, bottom: safeInsets(width, height).bottom - 30, display: 'flex', alignItems: 'center' } },
+      { style: { position: 'absolute', left: safe.left, bottom: safe.bottom + 30, display: 'flex', alignItems: 'center' } },
+      h(TextShade, { opacity: reveal(frame, 0, 10) }),
       h(EmblemBuild, { colors, width: emblemWidth, frame, seed: `lt-emblem-${item.id}`, step: 0.6 }),
       h(
         'div',
-        { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginLeft: -20 } },
+        { style: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', marginLeft: -overlap } },
         h(RuleFrame, { colors, width: frameWidth, frame, start: 4, seed: `lt-rules-${item.id}`, bolt: false, arcs: false, content: band => bandText(colors, band, title, reveal(frame, 8, 12)) }),
         subtitle
-          ? h(Kicker, { colors, style: { marginTop: -10, marginLeft: frameWidth * 0.12, transform: TILT, opacity: reveal(frame, 14, 10) } }, subtitle)
+          ? h(Kicker, { colors, size: kickerSize(subtitle, frameWidth * 0.76), style: { maxWidth: frameWidth * 0.78, marginTop: -6, marginLeft: frameWidth * 0.12, transform: TILT, opacity: reveal(frame, 14, 10) } }, subtitle)
           : null,
       ),
     ),
   )
 }
 
-const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
+const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
   const theme = themeOf(colors)
   const lines = listProp(item.templateProps, 'lines').filter(Boolean).slice(0, 4)
+  const safe = safeInsets(width, height)
+  const room = Math.min(centredWidth(width, height), 1300)
+  const fitted = lines.map(line => fitLines(line, room, 220, 2, { extra: LEAN }))
+  // Four big lines may be taller than the canvas has room for.
+  const stack = fitted.reduce((sum, line) => sum + line.size * line.lines.length * 0.92, 0)
+  const shrink = Math.min(1, (height - safe.top - safe.bottom) / Math.max(1, stack))
   // Shared with the sound cues so every punch lands on its line.
   const perLine = hypeTitlePerLine(item.duration, lines.length)
   // Every line hits with a flash and a burst of the logo's arcs.
@@ -1075,7 +1166,7 @@ const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
       lines.map((line, index) => {
         const local = frame - index * perLine
         if (local < 0) return null
-        const fontSize = Math.min(220, 1700 / Math.max(4, line.length))
+        const fontSize = fitted[index]!.size * shrink
         const punch = interpolate(local, [0, 4, 8], [1.6, 0.94, 1], { extrapolateRight: 'clamp' })
         return h(
           'div',
@@ -1084,6 +1175,7 @@ const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
             style: {
               ...gradientText(colors, 36, index % 2 === 1),
               fontSize,
+              whiteSpace: 'pre',
               lineHeight: 0.92,
               letterSpacing: -5,
               transform: `skewX(-8deg) scale(${punch})`,
@@ -1091,7 +1183,7 @@ const HypeTitle: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
             },
           },
           theme && index === 0 ? h(TextHat, { theme, fontSize }) : null,
-          line,
+          fitted[index]!.lines.join('\n'),
         )
       }),
     ),
@@ -1146,7 +1238,7 @@ const PhotoDrop: React.FC<TemplateRenderProps> = ({ item, frame, height, assets 
           h(AbsoluteFill, { style: { boxShadow: `inset 0 0 40px ${colors.glow}66` } }),
         ),
         caption
-          ? h(
+          ? h(SoftWipe, { progress: reveal(frame, landed + 4, 12) }, h(
               'div',
               {
                 style: {
@@ -1156,23 +1248,22 @@ const PhotoDrop: React.FC<TemplateRenderProps> = ({ item, frame, height, assets 
                   alignItems: 'center',
                   justifyContent: 'center',
                   whiteSpace: 'nowrap',
-                  fontSize: Math.min(40, (cardWidth - 80) / (0.72 * Math.max(10, caption.length))),
+                  fontSize: fitSize(caption, cardWidth - 80, 48, { extra: LEAN }),
                   color: 'transparent',
                   backgroundImage: `linear-gradient(180deg, #15101c 30%, ${colors.glow})`,
                   WebkitBackgroundClip: 'text',
                   backgroundClip: 'text',
                   transform: 'rotate(-2deg)',
-                  ...wipe(reveal(frame, landed + 4, 12)),
                 },
               },
               caption,
-            )
+            ))
           : null,
       ),
       theme ? h(Hat, { theme, size: 230, x: 90, y: 22 }) : null,
       // The logo's bolt pins the polaroid like a strip of tape.
       h(Img, {
-        src: staticFile('brand/logo/emblem-bolt.webp'),
+        src: staticFile('brand/logo/emblem-bolt-solo.webp'),
         style: slam(reveal(frame, landed + 2, 6), 1.8, {
           position: 'absolute',
           top: -70,
@@ -1189,6 +1280,7 @@ const PhotoDrop: React.FC<TemplateRenderProps> = ({ item, frame, height, assets 
 }
 
 const ClipRecap: React.FC<TemplateRenderProps> = ({ item, frame, width, height, assets }) => {
+  const { fps } = useVideoConfig()
   const colors = colorsFor(item)
   const theme = themeOf(colors)
   const media = listProp(item.templateProps, 'media').filter(Boolean).slice(0, 5)
@@ -1208,8 +1300,9 @@ const ClipRecap: React.FC<TemplateRenderProps> = ({ item, frame, width, height, 
             Sequence,
             {
               key: `${id}-${index}`,
-              from: index * slot,
-              durationInFrames: index === media.length - 1 ? item.duration - index * slot : slot,
+              // Sequences run on the project's frames.
+              from: toProjectFrames(index * slot, fps),
+              durationInFrames: Math.max(1, toProjectFrames(index === media.length - 1 ? item.duration : (index + 1) * slot, fps) - toProjectFrames(index * slot, fps)) + (index === media.length - 1 ? 1 : 0),
               layout: 'none',
             },
             h(
@@ -1228,10 +1321,10 @@ const ClipRecap: React.FC<TemplateRenderProps> = ({ item, frame, width, height, 
       },
     }),
     h(AbsoluteFill, { style: { background: 'linear-gradient(180deg, transparent 50%, rgba(5,3,8,.88))' } }),
-    theme ? h(FestiveScenery, { theme, layer: 'back', frame, width, height }) : null,
+    theme ? h(FestiveScenery, { theme, layer: 'back', seconds: frame / TEMPLATE_FPS, width, height }) : null,
     h(
       'div',
-      { style: { position: 'absolute', left: 30, bottom: safeInsets(width, height).bottom - 20, display: 'flex', flexDirection: 'column', alignItems: 'flex-start' } },
+      { style: { position: 'absolute', left: 30, bottom: safeInsets(width, height).bottom + 20, display: 'flex', flexDirection: 'column', alignItems: 'flex-start' } },
       title ? h(RuleFrame, { colors, width: frameWidth, frame, start: 4, seed: `clips-${item.id}`, content: band => bandText(colors, band, title, reveal(frame, 8, 12)) }) : null,
       h(
         Kicker,
@@ -1271,7 +1364,7 @@ const NeonLogoReveal: React.FC<TemplateRenderProps> = ({ item, frame, width, hei
           layer: (name) => {
             if (name === 'frame') return ringMask(ring)
             if (name === 'bolt') return slam(strike, 2)
-            if (name === 'arcs') return { opacity: flicker(frame, `reveal-arcs-${item.id}`, 28) }
+            if (name === 'arcs') return { opacity: steadyArcs(frame, `reveal-arcs-${item.id}`, 28) }
             const index = EMBLEM_LETTERS.indexOf(name as typeof EMBLEM_LETTERS[number])
             return slam(reveal(frame, 6 + index * 2 + (index >= 5 ? 2 : 0), 8))
           },
@@ -1281,6 +1374,7 @@ const NeonLogoReveal: React.FC<TemplateRenderProps> = ({ item, frame, width, hei
               Kicker,
               {
                 colors,
+                size: kickerSize(tagline, 820),
                 style: {
                   position: 'absolute',
                   top: artHeight + 30,
@@ -1299,7 +1393,7 @@ const NeonLogoReveal: React.FC<TemplateRenderProps> = ({ item, frame, width, hei
   )
 }
 
-const LightningBanner: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
+const LightningBanner: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
   const title = textProp(item.templateProps, 'title')
   const subtitle = textProp(item.templateProps, 'subtitle')
@@ -1309,7 +1403,7 @@ const LightningBanner: React.FC<TemplateRenderProps> = ({ item, frame, width }) 
     { style: { alignItems: 'center', justifyContent: 'center', gap: 34 } },
     h(RuleFrame, { colors, width: frameWidth, frame, seed: `banner-${item.id}`, content: band => bandText(colors, band, title, reveal(frame, 6, 12)) }),
     subtitle
-      ? h(Kicker, { colors, style: { transform: TILT, opacity: reveal(frame, 16, 12) } }, subtitle)
+      ? h(Kicker, { colors, size: kickerSize(subtitle, centredWidth(width, height)), style: { transform: TILT, opacity: reveal(frame, 16, 12) } }, subtitle)
       : null,
   )
 }
@@ -1319,9 +1413,10 @@ const ElectricGigPoster: React.FC<TemplateRenderProps> = ({ item, frame, width, 
   const props = item.templateProps
   const landscape = width > height
   const safe = safeInsets(width, height)
-  const padding = landscape ? { top: 70, bottom: 70 } : { top: safe.top - 90, bottom: safe.bottom - 40 }
+  const padding = landscape ? { top: 70, bottom: 70 } : isTall(width, height) ? { top: safe.top, bottom: safe.bottom + 20 } : { top: 30, bottom: 50 }
   // Shrink the stack on short canvases (square) so nothing collides.
   const k = landscape ? 1 : Math.min(1, (height - padding.top - padding.bottom) / 1180)
+  const room = landscape ? 860 : centredWidth(width, height)
   const headline = textProp(props, 'headline')
   const facts: InfoRowData[] = [
     { key: 'venue', icon: iconOf(item, 'venueIcon'), text: textProp(props, 'venue') },
@@ -1340,9 +1435,9 @@ const ElectricGigPoster: React.FC<TemplateRenderProps> = ({ item, frame, width, 
     h('div', { style: { ...gradientText(colors, 26), fontSize: ringSize * 0.5, lineHeight: 0.9, letterSpacing: -8, transform: 'skewX(-8deg)', ...slam(day) } }, textProp(props, 'day')),
     h('div', { style: { ...display, fontSize: ringSize * 0.13, letterSpacing: 14, color: colors.soft, textShadow: `0 0 18px ${colors.glow}`, opacity: reveal(frame, 20, 10) } }, textProp(props, 'month')),
   )
-  const leadIn = headline ? h(LeadIn, { key: 'lead', colors, frame, start: 10, size: TYPE.lead * k }, headline) : null
+  const leadIn = headline ? h(LeadIn, { key: 'lead', colors, frame, start: 10, size: TYPE.lead * k, room, text: headline }) : null
   const bottom = [
-    facts.length ? h('div', { key: 'facts', style: { transform: k < 1 ? `scale(${k})` : undefined } }, h(InfoPanel, { colors, frame, start: 28, rows: facts })) : null,
+    facts.length ? h('div', { key: 'facts', style: { transform: k < 1 ? `scale(${k})` : undefined } }, h(InfoPanel, { colors, frame, start: 28, rows: facts, room: Math.min(room, 860) })) : null,
     cta ? h('div', { key: 'cta', style: { transform: k < 1 ? `scale(${k})` : undefined } }, h(CtaButton, { colors, frame, start: 36, icon: iconOf(item, 'ctaIcon'), label: cta })) : null,
   ]
   return h(
@@ -1365,27 +1460,33 @@ const ElectricGigPoster: React.FC<TemplateRenderProps> = ({ item, frame, width, 
 const NowPlaying: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
   const props = item.templateProps
+  const safe = safeInsets(width, height)
   const frameWidth = Math.min(width - 100, 960)
+  const track = textProp(props, 'track')
+  const trackRoom = Math.min(width - safe.right - 30 - frameWidth * 0.14, 820)
   return h(
     AbsoluteFill,
     null,
     h(
       'div',
-      { style: { position: 'absolute', left: 30, bottom: safeInsets(width, height).bottom, display: 'flex', flexDirection: 'column', alignItems: 'flex-start' } },
+      { style: { position: 'absolute', left: 30, bottom: safe.bottom + 30, display: 'flex', flexDirection: 'column', alignItems: 'flex-start' } },
+      h(TextShade, { opacity: reveal(frame, 0, 10) }),
       h(
         'div',
-        { style: { display: 'flex', alignItems: 'center', gap: 18, marginLeft: frameWidth * 0.2, marginBottom: -6, transform: TILT, opacity: reveal(frame, 4, 10) } },
+        { style: { position: 'relative', display: 'flex', alignItems: 'center', gap: 18, marginLeft: frameWidth * 0.2, marginBottom: -6, transform: TILT, opacity: reveal(frame, 4, 10) } },
         h(EqBars, { colors, frame }),
         h(Kicker, { colors }, textProp(props, 'label')),
       ),
       h(RuleFrame, { colors, width: frameWidth, frame, seed: `np-${item.id}`, content: band => bandText(colors, band, textProp(props, 'artist'), reveal(frame, 6, 12)) }),
-      textProp(props, 'track')
+      track
         ? h(
             'div',
             {
               style: {
                 ...body,
-                fontSize: TYPE.fact,
+                position: 'relative',
+                maxWidth: trackRoom,
+                fontSize: Math.max(TYPE.support, fitSize(track, trackRoom, TYPE.fact, { font: 'body' })),
                 fontWeight: 800,
                 marginTop: -8,
                 marginLeft: frameWidth * 0.14,
@@ -1394,7 +1495,7 @@ const NowPlaying: React.FC<TemplateRenderProps> = ({ item, frame, width, height 
                 textShadow: '0 4px 18px rgba(0,0,0,.8)',
               },
             },
-            textProp(props, 'track'),
+            track,
           )
         : null,
     ),
@@ -1422,20 +1523,20 @@ const BoltTransition: React.FC<TemplateRenderProps> = ({ item, frame, width, hei
     AbsoluteFill,
     null,
     h(AbsoluteFill, { style: { background: `radial-gradient(circle at 50% 45%, ${colors.glow}aa, #05030a 70%)`, opacity: wash } }),
-    theme ? h(FestiveScenery, { theme, layer: 'back', frame, width, height, opacity: Math.min(1, wash * 1.5) }) : null,
+    theme ? h(FestiveScenery, { theme, layer: 'back', seconds: frame / TEMPLATE_FPS, width, height, opacity: Math.min(1, wash * 1.5) }) : null,
     arcsOn
       ? h(
           AbsoluteFill,
           { style: { alignItems: 'center', justifyContent: 'center', opacity: flicker(frame, `transition-arcs-${item.id}`, 0) } },
-          h(LogoArt, { logo: 'emblem', width: arcSize, colors, layer: only('arcs'), style: { position: 'absolute' } }),
-          h(LogoArt, { logo: 'wordmark', width: arcSize, colors, layer: only('arcs'), style: { position: 'absolute', transform: 'rotate(90deg) scaleX(-1)' } }),
+          h(LogoArt, { logo: 'emblem', width: arcSize, colors, solo: true, layer: only('arcs'), style: { position: 'absolute' } }),
+          h(LogoArt, { logo: 'wordmark', width: arcSize, colors, solo: true, layer: only('arcs'), style: { position: 'absolute', transform: 'rotate(90deg) scaleX(-1)' } }),
         )
       : null,
     h(
       AbsoluteFill,
       { style: { alignItems: 'center', justifyContent: 'center' } },
       h(Img, {
-        src: staticFile('brand/logo/wordmark-bolt.webp'),
+        src: staticFile('brand/logo/wordmark-bolt-solo.webp'),
         style: {
           height: boltHeight,
           width: (boltHeight * boltW) / boltH,
@@ -1455,7 +1556,7 @@ const BoltTransition: React.FC<TemplateRenderProps> = ({ item, frame, width, hei
             {
               style: {
                 ...gradientText(colors, 30),
-                fontSize: Math.min(260, (Math.min(width, 1700) * 1.3) / Math.max(4, word.length)),
+                fontSize: fitSize(word, Math.min(centredWidth(width, height), 1500), 260, { extra: LEAN }),
                 letterSpacing: -6,
                 opacity: wordIn,
                 transform: `${TILT} skewX(-8deg) scale(${interpolate(wordIn, [0, 1], [1.5, 1])})`,
@@ -1604,7 +1705,7 @@ function waitText(item: GraphicItem, colors: Colors, band: { width: number, heig
     {
       style: slam(reveal(frame, 5, 10), 1.6, {
         ...gradientText(colors, Math.max(10, band.height * 0.14)),
-        fontSize: Math.min(band.height * 0.86, band.width / (0.7 * Math.max(4, title.length))),
+        fontSize: bandSize(band, title),
         lineHeight: 1,
         letterSpacing: -2,
         whiteSpace: 'nowrap',
@@ -1663,7 +1764,7 @@ const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }
             {
               style: slam(wordIn, 1.6, {
                 ...gradientText(colors, 30, true),
-                fontSize: Math.min(300, (Math.min(width, 1700) * 1.3) / Math.max(4, dropWord.length)),
+                fontSize: fitSize(dropWord, Math.min(centredWidth(width, height), 1500), 300, { extra: LEAN }),
                 letterSpacing: -6,
                 transform: `${TILT} skewX(-8deg)`,
               }),
@@ -1678,8 +1779,11 @@ const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }
 const WaitForItLowerThird: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
   const { title, dropped } = waitForItState(item, frame)
+  const safe = safeInsets(width, height)
   const clockWidth = 320
-  const frameWidth = Math.min(width - clockWidth + 25, 860)
+  // The ring art has some empty space around it, so it may start a little outside the inset.
+  const left = safe.left - 15
+  const frameWidth = ruleFrameWidth(left + clockWidth - 85, width - safe.right, 860)
   return h(
     AbsoluteFill,
     null,
@@ -1687,7 +1791,8 @@ const WaitForItLowerThird: React.FC<TemplateRenderProps> = ({ item, frame, width
       ? null
       : h(
           'div',
-          { style: { position: 'absolute', left: 30, bottom: safeInsets(width, height).bottom - 30, display: 'flex', alignItems: 'center' } },
+          { style: { position: 'absolute', left, bottom: safe.bottom + 25, display: 'flex', alignItems: 'center' } },
+          h(TextShade, { opacity: reveal(frame, 0, 8) }),
           h(WaitClock, { item, colors, frame, width: clockWidth }),
           title
             ? h(
@@ -1714,7 +1819,7 @@ const YearReels: React.FC<{
   offset: (index: number) => number
 }> = ({ colors, year, size, offset }) => {
   const glyph = (value: string, y: number) =>
-    h('div', { key: value, style: { ...gradientText(colors), filter: undefined, paddingInline: 0, position: 'absolute', inset: 0, textAlign: 'center', transform: `translateY(${y * 100}%)` } }, value)
+    h('div', { key: value, style: { ...gradientText(colors), filter: undefined, paddingBlock: 0, marginBlock: 0, marginInline: '-0.26em', position: 'absolute', inset: 0, textAlign: 'center', transform: `translateY(${y * 100}%)` } }, value)
   return h(
     'div',
     { style: { display: 'flex', fontSize: size, lineHeight: 1.1, transform: 'skewX(-8deg)', filter: `drop-shadow(0 0 ${size * 0.09}px ${colors.glow}) drop-shadow(0 12px 30px rgba(0,0,0,.7))` } },
@@ -1735,9 +1840,10 @@ const YearReels: React.FC<{
 }
 
 /** Font size at which a year fills `width`. */
-const yearSize = (width: number, year: string) => Math.min(460, width / (0.74 * Math.max(4, year.length)))
+const yearSize = (width: number, year: string) => Math.min(460, width / (0.72 * Math.max(4, year.length) + 0.2))
 
-const YearIntro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
+const YearIntro: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const room = centredWidth(width, height)
   const colors = colorsFor(item)
   const props = item.templateProps
   const year = textProp(props, 'year').trim()
@@ -1753,8 +1859,8 @@ const YearIntro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
     AbsoluteFill,
     { style: { alignItems: 'center', justifyContent: 'center', gap: 26 } },
     h(ArcBurst, { colors, width: Math.min(width * 1.15, 1700), opacity: flicker(frame, `year-arcs-${item.id}`, landed) }),
-    textProp(props, 'kicker') ? h(LeadIn, { colors, frame, start: 2 }, textProp(props, 'kicker')) : null,
-    h('div', { style: { transform: `${TILT} scale(${kick})` } }, h(YearReels, { colors, year, size: yearSize(Math.min(width - 110, 1300), year), offset })),
+    textProp(props, 'kicker') ? h(LeadIn, { colors, frame, start: 2, room, text: textProp(props, 'kicker') }) : null,
+    h('div', { style: { transform: `${TILT} scale(${kick})` } }, h(YearReels, { colors, year, size: yearSize(Math.min(room, 1300), year), offset })),
     title
       ? h(RuleFrame, { colors, width: Math.min(width - 80, 900), frame, start: landed, seed: `year-rules-${item.id}`, bolt: false, arcs: false, content: band => bandText(colors, band, title, reveal(frame, landed + 4, 12)) })
       : null,
@@ -1771,30 +1877,34 @@ const YearStats: React.FC<TemplateRenderProps> = ({ item, frame, width, height }
   const starts = yearStatFrames(item.duration, rows.length)
   const headline = textProp(props, 'headline')
   // Stacked rows share the height below the headline; in landscape they share the width.
-  const space = height - (landscape ? 0 : safe.top - 60 + safe.bottom + 330)
+  const top = isTall(width, height) ? safe.top : safe.top - 60
+  const space = height - (landscape ? 0 : top + safe.bottom + 330)
   const rowHeight = Math.min(300, space / Math.max(1, rows.length))
-  const columnWidth = landscape ? (width - 200) / Math.max(1, rows.length) : width - 140
+  const columnWidth = landscape ? (width - 200) / Math.max(1, rows.length) : centredWidth(width, height)
   const stats = rows.map((row, index) => {
     const { value, label } = parseStatRow(row)
     const start = starts[index]!
     const count = interpolate(frame, [start, start + 18], [0, 1], { ...clamp, easing: t => 1 - (1 - t) ** 3 })
-    const size = Math.min(landscape ? 230 : rowHeight * 0.68, columnWidth / (0.7 * Math.max(2, value.length)))
+    const size = Math.min(landscape ? 230 : rowHeight * 0.68, fitSize(value, columnWidth, 300, { extra: LEAN }))
     return h(
       'div',
       { key: index, style: { width: columnWidth, display: 'flex', flexDirection: 'column', alignItems: 'center' } },
       h('div', { style: slam(reveal(frame, start, 8), 1.5, { ...gradientText(colors, 26, index % 2 === 1), fontSize: size, lineHeight: 1, letterSpacing: -4, whiteSpace: 'nowrap', transform: 'skewX(-8deg)' }) }, countUp(value, count)),
-      label ? h('div', { style: { ...display, fontSize: Math.min(TYPE.fact, rowHeight * 0.18), lineHeight: 1.1, letterSpacing: 4, whiteSpace: 'nowrap', textShadow: glow(colors, 20), opacity: reveal(frame, start + 4, 10) } }, label) : null,
+      label ? h('div', { style: { ...display, fontSize: fitSize(label, columnWidth, Math.min(TYPE.fact, rowHeight * 0.2), { spacing: 0.1, extra: LEAN }), lineHeight: 1.1, letterSpacing: 4, whiteSpace: 'nowrap', textShadow: glow(colors, 20), opacity: reveal(frame, start + 4, 10) } }, label) : null,
     )
   })
   return h(
     AbsoluteFill,
-    { style: { padding: landscape ? '70px 100px' : `${safe.top - 60}px 70px ${safe.bottom}px`, alignItems: 'center', justifyContent: landscape ? 'center' : undefined, gap: landscape ? 60 : 20 } },
+    { style: { padding: landscape ? '70px 100px' : `${top}px 70px ${safe.bottom}px`, alignItems: 'center', justifyContent: landscape ? 'center' : undefined, gap: landscape ? 60 : 20 } },
     headline
       ? h(RuleFrame, { colors, width: Math.min(width - 60, 900), frame, seed: `stats-rules-${item.id}`, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) })
       : null,
     h('div', { style: { flex: landscape ? undefined : 1, display: 'flex', flexDirection: landscape ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly', transform: TILT } }, stats),
   )
 }
+
+/** Size of a tour stop's place next to its name. */
+const PLACE_SCALE = 0.8
 
 const YearTour: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
@@ -1807,18 +1917,19 @@ const YearTour: React.FC<TemplateRenderProps> = ({ item, frame, width, height })
   const closing = textProp(props, 'closing')
   const columns = landscape && gigs.length > 6 ? 2 : 1
   const perColumn = Math.ceil(gigs.length / columns)
-  const padding = { top: landscape ? 50 : safe.top - 60, bottom: landscape ? 50 : safe.bottom - 20 }
+  const padding = isTall(width, height) ? safe : { top: landscape ? 50 : safe.top - 60, bottom: landscape ? 50 : safe.bottom - 20, left: 60, right: 60 }
   const headWidth = Math.min(width - 60, landscape ? 700 : 900)
   // The list takes what the headline (rule frame) and the closing line leave over.
   const space = height - padding.top - padding.bottom - headWidth * 0.36 - 90
   const rowHeight = Math.min(100, space / Math.max(1, perColumn))
-  const columnWidth = Math.min(920, (width - 120 - (columns - 1) * 70) / columns)
+  const columnWidth = Math.min(920, (width - padding.left - padding.right - (columns - 1) * 70) / columns)
   const size = Math.min(TYPE.fact, rowHeight * 0.56)
   const list = gigs.map((gig, index) => {
     const t = reveal(frame, starts[index]!, 7)
     // Long names shrink to stay on their line.
     const room = columnWidth - size * 5.2
-    const fit = Math.min(1, room / (size * (0.72 * gig.title.length + 0.5 * gig.place.length + (gig.place ? 1 : 0))))
+    const ems = textEms(gig.title) + (gig.place ? PLACE_SCALE * textEms(gig.place, { font: 'body' }) + 0.5 : 0)
+    const fit = Math.min(1, room / (size * ems))
     return h(
       'div',
       {
@@ -1836,12 +1947,12 @@ const YearTour: React.FC<TemplateRenderProps> = ({ item, frame, width, height })
       },
       h('div', { style: { ...gradientText(colors, 10), width: size * 5, flexShrink: 0, fontSize: size, lineHeight: 1.1, whiteSpace: 'nowrap' } }, gig.date),
       h('div', { style: { ...display, fontStyle: 'normal', flex: 1, fontSize: size * fit, lineHeight: 1.1, whiteSpace: 'nowrap', textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, gig.title),
-      gig.place ? h('div', { style: { ...body, fontSize: size * 0.68 * fit, fontWeight: 700, color: colors.soft, whiteSpace: 'nowrap', textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, gig.place) : null,
+      gig.place ? h('div', { style: { ...body, fontSize: size * PLACE_SCALE * fit, fontWeight: 700, color: colors.soft, whiteSpace: 'nowrap', textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, gig.place) : null,
     )
   })
   return h(
     AbsoluteFill,
-    { style: { padding: `${padding.top}px 60px ${padding.bottom}px`, alignItems: 'center', gap: 24 } },
+    { style: { padding: `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`, alignItems: 'center', gap: 24 } },
     headline
       ? h(RuleFrame, { colors, width: headWidth, frame, seed: `tour-rules-${item.id}`, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) })
       : null,
@@ -1862,15 +1973,18 @@ const YearMoment: React.FC<TemplateRenderProps> = ({ item, frame, width, height 
   const year = textProp(props, 'year')
   const title = textProp(props, 'title')
   const place = textProp(props, 'place')
-  const badgeWidth = 360
+  const safe = safeInsets(width, height)
+  const badgeWidth = 330
+  const left = safe.left - 20
   const ringSize = (2 * EMBLEM_RING.radius * badgeWidth) / BRAND_LOGOS.emblem.width
-  const frameWidth = Math.min(width - badgeWidth + 45, 860)
+  const frameWidth = ruleFrameWidth(left + badgeWidth - 80, width - safe.right, 860)
   return h(
     AbsoluteFill,
     null,
     h(
       'div',
-      { style: { position: 'absolute', left: 20, bottom: safeInsets(width, height).bottom - 30, display: 'flex', alignItems: 'center' } },
+      { style: { position: 'absolute', left, bottom: safe.bottom + 25, display: 'flex', alignItems: 'center' } },
+      h(TextShade, { opacity: reveal(frame, 0, 10) }),
       h(
         RingBadge,
         { colors, width: badgeWidth, frame, start: 0, seed: `moment-ring-${item.id}`, bolt: false },
@@ -1879,15 +1993,16 @@ const YearMoment: React.FC<TemplateRenderProps> = ({ item, frame, width, height 
       ),
       h(
         'div',
-        { style: { marginLeft: -85 } },
+        { style: { position: 'relative', marginLeft: -80 } },
         title ? h(RuleFrame, { colors, width: frameWidth, frame, start: 2, seed: `moment-rules-${item.id}`, arcs: false, content: band => bandText(colors, band, title, reveal(frame, 6, 12)) }) : null,
-        place ? h(Kicker, { colors, style: { marginLeft: frameWidth * 0.2, transform: TILT, opacity: reveal(frame, 14, 10), textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, place) : null,
+        place ? h(Kicker, { colors, size: kickerSize(place, frameWidth * 0.68), style: { maxWidth: frameWidth * 0.7, marginLeft: frameWidth * 0.2, transform: TILT, opacity: reveal(frame, 14, 10), textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, place) : null,
       ),
     ),
   )
 }
 
 const YearChange: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const room = centredWidth(width, height)
   const colors = colorsFor(item)
   const props = item.templateProps
   const from = textProp(props, 'fromYear').trim()
@@ -1910,12 +2025,12 @@ const YearChange: React.FC<TemplateRenderProps> = ({ item, frame, width, height 
     { style: { alignItems: 'center', justifyContent: 'center', gap: landscape ? 26 : 44 } },
     h(AbsoluteFill, { style: { background: `radial-gradient(circle at 50% 48%, ${colors.glow}, transparent 60%)`, opacity: changed ? 0.5 : 0.15 + roll * 0.35 } }),
     changed ? h(ArcBurst, { colors, width: Math.min(width * 1.15, 1700), opacity: flicker(frame, `change-arcs-${item.id}`, change) }) : null,
-    h('div', { style: { minHeight: TYPE.lead } }, line ? h(LeadIn, { colors, frame, start: changed ? change + 2 : 4 }, line) : null),
+    h('div', { style: { minHeight: TYPE.lead } }, line ? h(LeadIn, { colors, frame, start: changed ? change + 2 : 4, room, text: line }) : null),
     h(
       'div',
       { style: slam(reveal(frame, 4, 8), 1.4, { transform: `${TILT} scale(${kick})` }) },
       // Before the roll starts the old year stands as typed, also when the years differ in length.
-      h(YearReels, { colors, year: frame < change - 12 ? from : to, size: yearSize(Math.min(width - 110, 1300), to), offset: frame < change - 12 ? () => 0 : offset }),
+      h(YearReels, { colors, year: frame < change - 12 ? from : to, size: yearSize(Math.min(room, 1300), to), offset: frame < change - 12 ? () => 0 : offset }),
     ),
     h(NeonRule, { colors, width: 620, progress: reveal(frame, change + 4, 14) }),
     cta ? h(CtaButton, { colors, frame, start: change + 14, icon: iconOf(item, 'ctaIcon'), label: cta }) : h('div', { style: { height: 84 } }),

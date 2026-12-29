@@ -245,6 +245,8 @@ export function createGraphicItem(templateKey: MotionTemplateKey, start: number,
     entranceFrames: Math.round(fps * 0.6),
     exitFrames: Math.round(fps * 0.4),
     backdrop: template.defaultBackdrop,
+    // Blurred footage keeps the text readable whatever is behind it.
+    backdropStyle: 'blur',
     sound: { ...DEFAULT_ITEM_SOUND },
     transform: defaultTransform(),
   }

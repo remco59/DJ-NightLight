@@ -22,6 +22,7 @@ import {
 import { itemTransformAt, setValueAt } from '~~/shared/video-keyframes'
 import { VIDEO_ASPECTS, formatTimecode, type MediaKind, type VideoProject } from '~~/shared/video-project'
 import type { TemplateGig } from '~~/shared/template-gigs'
+import { REEL_SAFE_ZONE } from '~~/shared/template-layout'
 import {
   PANEL_LIMITS,
   clampPanelSizes,
@@ -254,7 +255,8 @@ const previewSize = computed(() => {
 const safeZone = computed(() => {
   if (!state.project.showSafeZones || state.project.aspect !== '9:16') return null
   const scale = previewSize.value.scale
-  return { top: 250 * scale, bottom: 420 * scale, left: 60 * scale, right: 130 * scale }
+  const { top, bottom, left, right } = REEL_SAFE_ZONE
+  return { top: top * scale, bottom: bottom * scale, left: left * scale, right: right * scale }
 })
 
 function seek(frame: number) {

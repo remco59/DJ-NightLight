@@ -244,6 +244,15 @@ describe('transition looks', () => {
     expect(large.rgbSplit).toBe(small.rgbSplit! * 2)
   })
 
+  it('zooms far enough that blurred or shifted edges stay out of the frame', () => {
+    for (let amount = 0.1; amount <= 1; amount += 0.1) {
+      const margin = (key: 'blur' | 'rgb-split') => ((transitionLook(key, { ...context, amount }).scale! - 1) / 2) * 1080
+      expect(margin('blur')).toBeGreaterThanOrEqual(2 * transitionLook('blur', { ...context, amount }).blur!)
+      const split = transitionLook('rgb-split', { ...context, amount })
+      expect(margin('rgb-split')).toBeGreaterThanOrEqual(split.rgbSplit! + 2 * split.blurX!)
+    }
+  })
+
   it('alternates strobe frames', () => {
     const even = transitionLook('strobe', { ...context, amount: 1, frame: 4 })
     const odd = transitionLook('strobe', { ...context, amount: 1, frame: 5 })

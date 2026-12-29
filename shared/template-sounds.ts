@@ -4,9 +4,10 @@
 // scripts/sfx/generate-tick.mjs); see public/sfx/LICENSE.txt.
 //
 // Cue frames live in the same frame space as the template animations in
-// remotion/motion-templates.ts: those use fixed frame numbers that do not
-// scale with fps, so a cue at frame 26 stays on the bolt strike at any rate.
+// remotion/motion-templates.ts, a fixed 30 fps clock; graphicSoundCues() turns
+// them into project frames, so a cue stays on its bolt strike at any rate.
 
+import { templateDuration, toProjectFrames } from './template-time'
 import type { GraphicItem } from './video-project'
 import { selectProp, type EntranceAnimation, type ExitAnimation, type MotionTemplateDefinition, type MotionTemplateKey } from './video-templates'
 
@@ -36,7 +37,7 @@ export type ItemSound = {
   volume: number
 }
 
-export const DEFAULT_ITEM_SOUND: ItemSound = { enabled: true, volume: 0.8 }
+export const DEFAULT_ITEM_SOUND: ItemSound = { enabled: true, volume: 0.45 }
 
 export type SoundCue = {
   sound: TemplateSound
@@ -244,7 +245,7 @@ const EXIT_SOUNDS: Partial<Record<ExitAnimation, TemplateSound>> = {
   glitch: 'glitch',
 }
 
-/** The template's own hits, before entrance/exit sounds and item settings. */
+/** The template's own hits in template frames, before entrance/exit sounds and item settings. */
 export function templateCues(templateKey: MotionTemplateKey, duration: number, props: CueContext['props'] = {}): CueSpec[] {
   return TEMPLATE_CUES[templateKey]?.({ duration, props }) ?? []
 }
@@ -263,10 +264,10 @@ export function templateHasSound(template: Pick<MotionTemplateDefinition, 'key' 
 }
 
 /**
- * Every sound a graphic item plays, in item frames. Empty when the item's
+ * Every sound a graphic item plays, in project frames from its start. Empty when the item's
  * sound is off; items saved before template sounds existed stay silent.
  */
-export function graphicSoundCues(item: Pick<GraphicItem, 'templateKey' | 'templateProps' | 'duration' | 'entrance' | 'exit' | 'entranceFrames' | 'exitFrames' | 'sound'>): SoundCue[] {
+export function graphicSoundCues(item: Pick<GraphicItem, 'templateKey' | 'templateProps' | 'duration' | 'entrance' | 'exit' | 'entranceFrames' | 'exitFrames' | 'sound'>, fps: number): SoundCue[] {
   const sound = item.sound
   if (!sound?.enabled || sound.volume <= 0) return []
   const cues: CueSpec[] = []
@@ -274,7 +275,7 @@ export function graphicSoundCues(item: Pick<GraphicItem, 'templateKey' | 'templa
   const half = Math.max(1, Math.floor(item.duration / 2))
   const entranceSound = ENTRANCE_SOUNDS[item.entrance]
   if (entranceSound && Math.min(item.entranceFrames, half) > 0) cues.push({ sound: entranceSound, frame: 0, volume: 0.7 })
-  cues.push(...templateCues(item.templateKey, item.duration, item.templateProps))
+  cues.push(...templateCues(item.templateKey, templateDuration(item.duration, fps), item.templateProps).map(cue => ({ ...cue, frame: toProjectFrames(cue.frame, fps) })))
   const exitSound = EXIT_SOUNDS[item.exit]
   const exitFrames = Math.min(item.exitFrames, half)
   if (exitSound && exitFrames > 0) cues.push({ sound: exitSound, frame: item.duration - exitFrames, volume: 0.6 })

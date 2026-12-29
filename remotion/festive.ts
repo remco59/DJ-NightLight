@@ -1,6 +1,6 @@
 import type React from 'react'
 import { createElement as h } from 'react'
-import { AbsoluteFill, interpolate, useVideoConfig } from 'remotion'
+import { AbsoluteFill, interpolate } from 'remotion'
 import { SNOW_DRIFT, festiveHat, festiveScenery, type FestiveArt, type FestiveShape, type FestiveTheme } from '../shared/festive-art'
 
 // React side of the holiday decorations; the art itself lives in
@@ -48,19 +48,19 @@ export const FestiveOrnaments: React.FC<{
 export const FestiveScenery: React.FC<{
   theme: FestiveTheme
   layer: 'back' | 'front'
-  frame: number
+  /** Time since the start of the graphic. */
+  seconds: number
   /** Design units: the short side is 1080. */
   width: number
   height: number
   opacity?: number
-}> = ({ theme, layer, frame, width, height, opacity = 1 }) => {
-  const { fps } = useVideoConfig()
+}> = ({ theme, layer, seconds, width, height, opacity = 1 }) => {
   // Templates without an entrance animation still ease into the weather.
-  const fadeIn = interpolate(frame, [0, 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  const fadeIn = interpolate(seconds, [0, 0.25], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
   return h(
     AbsoluteFill,
     { style: { opacity: opacity * fadeIn, pointerEvents: 'none' } },
-    h('svg', { width: '100%', height: '100%', viewBox: `0 0 ${width} ${height}` }, shapeNodes(festiveScenery(theme, layer, width, height, frame / fps))),
+    h('svg', { width: '100%', height: '100%', viewBox: `0 0 ${width} ${height}` }, shapeNodes(festiveScenery(theme, layer, width, height, seconds))),
   )
 }
 

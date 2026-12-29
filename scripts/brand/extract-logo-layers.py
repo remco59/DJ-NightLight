@@ -6,11 +6,14 @@ script splits both logo files in scripts/brand/source into separate layers
 keys the black background to transparency and writes:
 
   public/brand/logo/<logo>-<layer>.webp   trimmed RGBA layer
+  public/brand/logo/<logo>-<layer>-solo.webp  the same rectangle with soft edges
   public/brand/logo/<logo>-thumb.webp     small full logo for editor thumbnails
   remotion/brand-logo.ts                  layer positions on the logo canvas
 
 Every pixel belongs to exactly one layer, so stacking the layers at their
-offsets reproduces the original logo. Re-run after replacing a source file:
+offsets reproduces the original logo. That leaves hard cuts in the glow where
+layers met, which show as ragged edges when a layer is drawn without its
+neighbours; the solo versions fade out towards those cuts. Re-run after replacing a source file:
 
   pip install pillow numpy scipy
   python3 scripts/brand/extract-logo-layers.py
@@ -84,6 +87,32 @@ LOGOS = {
 }
 
 
+# Layers the templates also draw on their own.
+SOLO = {'emblem': ['bolt', 'frame', 'arcs'], 'wordmark': ['bolt', 'rule-top', 'rule-bottom', 'arcs']}
+
+
+def smoothstep(value):
+    t = np.clip(value, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def soft_edges(name, layer, alpha, mask):
+    """Alpha of a layer that fades out before it reaches its neighbours' pixels."""
+    # Padding makes the canvas edge count as a cut too.
+    inside = nd.distance_transform_edt(np.pad(mask, 1))[1:-1, 1:-1]
+    if layer == 'arcs':
+        return alpha * smoothstep(inside / 26)
+    weight = smoothstep(inside / 46)
+    # The bright shape itself stays, however close a neighbour was.
+    core = nd.binary_opening((alpha > 0.45) & mask, structure=disk(2))
+    weight = np.maximum(weight, np.clip(nd.gaussian_filter(nd.binary_dilation(core, structure=disk(4)).astype(np.float32), 3) * 1.1, 0, 1))
+    if (name, layer) == ('wordmark', 'rule-top'):
+        # The arcs tore up the right end of this rule: let it taper out before that, like the bottom one.
+        xx = np.indices(alpha.shape)[1]
+        weight = weight * smoothstep((1500 - xx) / 330)
+    return alpha * weight
+
+
 def rgba(rgb, alpha):
     """Unpremultiply against black so the layer composites back to the original."""
     color = np.where(alpha[..., None] > 0, rgb / np.maximum(alpha, 1e-3)[..., None], 0)
@@ -122,6 +151,9 @@ def main():
             bx0, by0, bx1, by1 = int(lx.min()), int(ly.min()), int(lx.max() + 1), int(ly.max() + 1)
             image = rgba(rgb, layer_alpha)[by0:by1, bx0:bx1]
             Image.fromarray(image, 'RGBA').save(OUT / f'{name}-{layer}.webp', quality=92, method=6)
+            if layer in SOLO[name]:
+                solo = rgba(rgb, soft_edges(name, layer, layer_alpha, owner == index + 1))[by0:by1, bx0:bx1]
+                Image.fromarray(solo, 'RGBA').save(OUT / f'{name}-{layer}-solo.webp', quality=92, method=6)
             layers[layer] = [bx0, by0, bx1 - bx0, by1 - by0]
         manifest[name] = {'width': int(x1 - x0), 'height': int(y1 - y0), 'layers': layers}
 

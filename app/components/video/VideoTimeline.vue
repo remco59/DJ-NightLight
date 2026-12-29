@@ -121,7 +121,7 @@ function beatTargets(project: VideoProject, ignoreId: string) {
 
 /** Where a graphic's template sounds hit, relative to its start. */
 function soundCues(item: TimelineItem) {
-  return item.type === 'graphic' ? graphicSoundCues(item) : []
+  return item.type === 'graphic' ? graphicSoundCues(item, state.project.fps) : []
 }
 
 function snapped(frame: number, base: VideoProject, itemId: string) {

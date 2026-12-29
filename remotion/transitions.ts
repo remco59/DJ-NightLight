@@ -87,9 +87,11 @@ export const TRANSITION_LOOKS: Record<TransitionKey, TransitionLookFn> = {
     overlay: { color: '#ffffff', opacity: amount ** 1.4 },
     brightness: 1 + 0.5 * amount,
   }),
+  // The zooms below push the clip's edge out of the frame as far as the blur or the
+  // colour split reaches in, so the background never shows as a dark or coloured rim.
   'blur': ({ amount, unit }) => ({
     blur: 56 * unit * amount ** 1.5,
-    scale: 1 + 0.08 * amount,
+    scale: 1 + 0.24 * amount ** 1.5,
     brightness: 1 + 0.25 * amount,
   }),
   'whoosh-left': whoosh('x', 1),
@@ -116,6 +118,7 @@ export const TRANSITION_LOOKS: Record<TransitionKey, TransitionLookFn> = {
     return {
       x: jitter,
       skewX: jitter / 14,
+      scale: 1 + 0.2 * amount,
       opacity: amount > 0.3 && noise('flicker') > 0.72 ? 0.35 : 1,
       brightness: 1 + noise('bright') * 0.5 * amount,
       hue: (noise('hue') - 0.5) * 80 * amount,
@@ -128,7 +131,7 @@ export const TRANSITION_LOOKS: Record<TransitionKey, TransitionLookFn> = {
     const eased = amount * amount
     return {
       rgbSplit: 90 * unit * eased,
-      scale: 1 + 0.12 * eased,
+      scale: 1 + 0.22 * eased,
       blurX: 10 * unit * eased,
       brightness: 1 + 0.2 * amount,
     }

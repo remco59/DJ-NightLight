@@ -92,7 +92,7 @@ const fps = computed(() => state.project.fps)
 const soundCues = computed(() => {
   const current = item.value
   if (current?.type !== 'graphic') return []
-  return graphicSoundCues({ ...current, sound: { ...DEFAULT_ITEM_SOUND, ...current.sound, enabled: true } })
+  return graphicSoundCues({ ...current, sound: { ...DEFAULT_ITEM_SOUND, ...current.sound, enabled: true } }, state.project.fps)
 })
 const soundTrackMuted = computed(() => editor.selection.value?.track.muted ?? false)
 
