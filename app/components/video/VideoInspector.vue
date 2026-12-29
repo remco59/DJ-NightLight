@@ -52,6 +52,7 @@ import {
   iconProp,
   joinListRow,
   listProp,
+  selectProp,
   splitListRow,
   textProp,
   type TemplateField,
@@ -384,6 +385,10 @@ function iconValue(field: TemplateField) {
   return item.value?.type === 'graphic' ? iconProp(item.value.templateKey, item.value.templateProps, field.key) : null
 }
 
+function selectValue(field: TemplateField) {
+  return item.value?.type === 'graphic' ? selectProp(item.value.templateKey, item.value.templateProps, field.key) : ''
+}
+
 function assetUrl(assetId: string) {
   return editor.mediaById.value.get(assetId)?.url || null
 }
@@ -577,6 +582,11 @@ const assetTitle = computed(() => {
               </optgroup>
             </select>
             <span class="icon-preview" aria-hidden="true"><Icon v-if="iconValue(field)" :name="`lucide:${iconValue(field)}`" /></span>
+          </label>
+          <label v-else-if="field.kind === 'select'" class="row"><span>{{ field.label }}</span>
+            <select :value="selectValue(field)" @change="setField(field, ($event.target as HTMLSelectElement).value)">
+              <option v-for="(label, value) in field.options" :key="value" :value="value">{{ label }}</option>
+            </select>
           </label>
           <div v-else-if="field.kind === 'list' && field.columns" class="stack column-list">
             <span>{{ field.label }}</span>

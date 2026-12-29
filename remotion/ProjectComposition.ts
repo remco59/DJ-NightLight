@@ -18,7 +18,7 @@ import { isAnimated, itemOpacityAt, itemTransformAt, itemVolumeAt } from '../sha
 import { animationState, animationStyle } from './animation'
 import { MediaFill, cropClipPath } from './media'
 import { MOTION_ACCENTS } from '../shared/video-templates'
-import { graphicSoundCues, soundPlacement, TEMPLATE_SOUNDS } from '../shared/template-sounds'
+import { graphicSoundCues, isWaitForIt, soundPlacement, TEMPLATE_SOUNDS, waitForItTiming } from '../shared/template-sounds'
 import { festiveTheme } from '../shared/festive-art'
 import { FestiveScenery } from './festive'
 import { MOTION_TEMPLATE_COMPONENTS, OWN_SCENERY } from './motion-templates'
@@ -113,6 +113,18 @@ function backdropStyle(item: GraphicItem, strength: number, fade: number): React
   }
 }
 
+/**
+ * How much of the full-frame dressing (backdrop, scenery) is left. Wait For It
+ * reveals the new shot at its drop: the backdrop goes under the flash and the
+ * scenery fades out over the tail.
+ */
+function dressing(item: GraphicItem, frame: number) {
+  if (!isWaitForIt(item.templateKey)) return { backdrop: 1, scenery: 1 }
+  const { drop } = waitForItTiming(item.templateKey, item.duration, item.templateProps)
+  if (frame < drop) return { backdrop: 1, scenery: 1 }
+  return { backdrop: 0, scenery: Math.max(0, 1 - (frame - drop) / Math.max(1, item.duration - 1 - drop)) }
+}
+
 const GraphicItemView: React.FC<{
   item: GraphicItem
   assets: ProjectAssetMap
@@ -136,13 +148,14 @@ const GraphicItemView: React.FC<{
   const animation = animationStyle(state)
   // Full-frame treatment of the footage underneath; it ignores the item's
   // transform and fades with the entrance/exit so the cut-in stays smooth.
-  const strength = graphicBackdrop(item)
+  const left = dressing(item, frame)
+  const strength = graphicBackdrop(item) * left.backdrop
   const opacity = itemOpacityAt(item, frame)
   const fade = opacity * state.opacity
   // Snow and fireworks fill the frame like the backdrop, wherever the graphic is moved.
   const theme = festiveTheme(item.accent)
   const scenery = (layer: 'back' | 'front') =>
-    theme && fade > 0 ? h(FestiveScenery, { theme, layer, frame, width: virtualWidth, height: virtualHeight, opacity: fade }) : null
+    theme && fade > 0 ? h(FestiveScenery, { theme, layer, frame, width: virtualWidth, height: virtualHeight, opacity: fade * left.scenery }) : null
   return h(
     AbsoluteFill,
     null,

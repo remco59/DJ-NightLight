@@ -559,6 +559,8 @@ h3 {
 .template-art[data-template="electric-gig-poster"] { background-image: url("/brand/templates/electric-gig-poster.webp"); }
 .template-art[data-template="now-playing"] { background-image: url("/brand/templates/now-playing.webp"); }
 .template-art[data-template="bolt-transition"] { background-image: url("/brand/templates/bolt-transition.webp"); }
+.template-art[data-template="wait-for-it"] { background-image: url("/brand/templates/wait-for-it.webp"); }
+.template-art[data-template="wait-for-it-lower-third"] { background-image: url("/brand/templates/wait-for-it-lower-third.webp"); }
 .template-art[data-template="neon-outro"] { background-image: url("/brand/templates/neon-outro.webp"); }
 
 .template-copy {

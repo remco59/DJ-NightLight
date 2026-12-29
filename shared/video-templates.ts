@@ -21,6 +21,8 @@ export const MOTION_TEMPLATE_KEYS = [
   'now-playing',
   'bolt-transition',
   'neon-outro',
+  'wait-for-it',
+  'wait-for-it-lower-third',
 ] as const
 export type MotionTemplateKey = typeof MOTION_TEMPLATE_KEYS[number]
 
@@ -70,7 +72,7 @@ export const BACKDROP_STYLES = {
 export type BackdropStyle = keyof typeof BACKDROP_STYLES
 export const BACKDROP_STYLE_KEYS = Object.keys(BACKDROP_STYLES) as BackdropStyle[]
 
-export type TemplateFieldKind = 'text' | 'textarea' | 'list' | 'asset' | 'assets' | 'icon'
+export type TemplateFieldKind = 'text' | 'textarea' | 'list' | 'asset' | 'assets' | 'icon' | 'select'
 
 /**
  * One input of a structured list row. Rows are stored as "a | b | c"; `slot`
@@ -96,6 +98,8 @@ export type TemplateField = {
   placeholder?: string
   /** Edit each list row as separate inputs instead of one text field. */
   columns?: TemplateColumn[]
+  /** Choices of a `select` field: stored value → label. */
+  options?: Record<string, string>
 }
 
 /** Upcoming Gigs rows: "date | title | place | day | time"; day and time are optional. */
@@ -128,6 +132,16 @@ export type MotionTemplateDefinition = {
 const text = (key: string, label: string, maxLength = 120, placeholder?: string): TemplateField => ({ key, label, kind: 'text', maxLength, placeholder })
 /** A Lucide icon the user can swap, or hide with an empty value. */
 const icon = (key: string, label: string): TemplateField => ({ key, label, kind: 'icon' })
+/** A fixed set of choices. Number-like keys are listed in ascending order. */
+const select = (key: string, label: string, options: Record<string, string>): TemplateField => ({ key, label, kind: 'select', options })
+
+/** Choices shared by both Wait For It layouts. */
+const WAIT_FIELDS: TemplateField[] = [
+  text('title', 'Tekst', 30),
+  select('clock', 'Klok', { clock: 'Wijzerklok', stopwatch: 'Stopwatch', countdown: 'Aftellen (3-2-1)' }),
+  select('ticks', 'Aantal tikken', { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 8: '8', 10: '10' }),
+  select('ending', 'Einde', { flash: 'Flits op de drop', cut: 'Harde cut' }),
+]
 
 export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinition> = {
   'gig-announcement': {
@@ -436,6 +450,35 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
       websiteIcon: 'globe',
     },
   },
+  'wait-for-it': {
+    key: 'wait-for-it',
+    label: 'Wait For It',
+    description: 'Een klok in de ring van het logo tikt af naar de drop, met de tekst woord voor woord. De flits aan het eind verbergt je overgang.',
+    category: 'Titels',
+    defaultDurationSeconds: 3,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'zoom',
+    defaultExit: 'none',
+    defaultBackdrop: 0.45,
+    fields: [
+      ...WAIT_FIELDS,
+      text('dropWord', 'Dropwoord (bij flits)', 14, 'NU!'),
+    ],
+    defaults: { title: 'WAIT FOR IT...', clock: 'clock', ticks: '3', ending: 'flash', dropWord: '' },
+  },
+  'wait-for-it-lower-third': {
+    key: 'wait-for-it-lower-third',
+    label: 'Wait For It Lower Third',
+    description: 'De aftikkende klok klein onderin beeld, met de tekst ernaast tussen de neonlijnen. Je clip blijft zichtbaar tot de drop.',
+    category: 'Titels',
+    defaultDurationSeconds: 3,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'whip',
+    defaultExit: 'none',
+    defaultBackdrop: 0,
+    fields: WAIT_FIELDS,
+    defaults: { title: 'WAIT FOR IT...', clock: 'clock', ticks: '3', ending: 'cut' },
+  },
 }
 
 export function motionTemplate(key: string): MotionTemplateDefinition | null {
@@ -454,6 +497,14 @@ export function textProp(props: TemplateProps, key: string) {
 export function iconProp(templateKey: MotionTemplateKey, props: TemplateProps, key: string): LucideIconName | null {
   const value = props[key] ?? MOTION_TEMPLATES[templateKey]?.defaults[key]
   return isLucideIcon(value) ? value : null
+}
+
+/** The chosen option of a `select` field; anything unknown falls back to the template default. */
+export function selectProp(templateKey: MotionTemplateKey, props: TemplateProps, key: string) {
+  const template = MOTION_TEMPLATES[templateKey]
+  const options = template.fields.find(field => field.key === key)?.options ?? {}
+  const value = textProp(props, key)
+  return Object.hasOwn(options, value) ? value : textProp(template.defaults, key)
 }
 
 export function listProp(props: TemplateProps, key: string) {

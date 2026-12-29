@@ -1,6 +1,9 @@
 NightLight template sound effects
 
-These files are cut and levelled from the recordings below by
+tick.wav is synthesised by scripts/sfx/generate-tick.mjs, without any recording;
+nothing below applies to it.
+
+The other files are cut and levelled from the recordings below by
 scripts/sfx/process-sfx.mjs (trimmed, faded, layered, bit-crushed and
 normalised; nothing is resampled musically). The original recordings are not
 stored in this repository.

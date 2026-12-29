@@ -10,7 +10,7 @@ import sharp from 'sharp'
 import { bundle } from '@remotion/bundler'
 import { renderStill, selectComposition } from '@remotion/renderer'
 import { createGraphicItem, createVideoProject, projectDurationFrames, type ProjectAssetMap } from '../shared/video-project'
-import { boltTransitionMid } from '../shared/template-sounds'
+import { boltTransitionMid, isWaitForIt, waitForItTiming } from '../shared/template-sounds'
 import { MOTION_TEMPLATES, MOTION_TEMPLATE_KEYS, type MotionTemplateKey } from '../shared/video-templates'
 
 const OUTPUT_DIR = resolve(process.cwd(), 'public/brand/templates')
@@ -62,7 +62,10 @@ async function main() {
       Math.max(item.entranceFrames + 10, Math.round(item.duration * 0.6)),
     )
     // The Bolt Transition flashes white at its midpoint; show the bolt as it strikes instead.
-    const frame = key === 'bolt-transition' ? boltTransitionMid(item.duration) + 5 : settled
+    // Wait For It has its full text only after the last tick.
+    const frame = key === 'bolt-transition'
+      ? boltTransitionMid(item.duration) + 5
+      : isWaitForIt(key) ? waitForItTiming(key, item.duration, item.templateProps).ticks.at(-1)! + 10 : settled
     const inputProps = { project, assets }
     const composition = await selectComposition({ serveUrl, id: 'NightLightProject', inputProps, ...browser })
     const png = resolve(OUTPUT_DIR, `${key}.png`)
