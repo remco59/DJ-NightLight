@@ -5,7 +5,7 @@ import type { GraphicItem, ProjectAssetMap } from '../shared/video-project'
 import type { LucideIconName } from '../shared/lucide-icons'
 import { MOTION_ACCENTS, iconProp, listProp, parseGigRow, selectProp, textProp, type MotionTemplateKey } from '../shared/video-templates'
 import { FESTIVE_TUNING, festiveThemeOf as themeOf, logoOrnaments, ruleOrnaments, topOrnaments, type LogoOrnamentKind } from '../shared/festive-art'
-import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine, waitForItTiming } from '../shared/template-sounds'
+import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine, waitForItTiming, type WaitForItKey } from '../shared/template-sounds'
 import { safeInsets } from '../shared/template-layout'
 import { stagger } from './animation'
 import { BRAND_LOGOS, type BrandLogo } from './brand-logo'
@@ -1557,32 +1557,87 @@ const ClockFace: React.FC<{
   )
 }
 
+/** Where a Wait For It item is in its count; shared by the full-screen and lower-third layouts. */
+function waitForItState(item: GraphicItem, frame: number) {
+  const props = item.templateProps
+  const { flash, drop, ticks } = waitForItTiming(item.templateKey as WaitForItKey, item.duration, props)
+  const words = textProp(props, 'title').split(/\s+/).filter(Boolean)
+  const tick = ticks.filter(at => at <= frame).length - 1
+  return {
+    flash,
+    drop,
+    ticks,
+    tick,
+    words,
+    title: words.join(' '),
+    kind: selectProp(item.templateKey, props, 'clock'),
+    dropped: frame >= drop,
+    settle: interpolate(frame - ticks[tick]!, [0, 5], [0, 1], clamp),
+    progress: interpolate(frame, [0, drop], [0, 1], clamp),
+    tail: Math.max(1, item.duration - 1 - drop),
+  }
+}
+
+type WaitPartProps = { item: GraphicItem, colors: Colors, frame: number }
+
+/** The ticking clock in the logo's ring: it pulses on every tick and trembles harder as the drop comes closer. */
+const WaitClock: React.FC<WaitPartProps & { width: number }> = ({ item, colors, frame, width }) => {
+  const { kind, tick, ticks, progress, settle, dropped } = waitForItState(item, frame)
+  const pulse = 1 + (1 - settle) * 0.06 + progress * 0.08
+  const tremble = (progress ** 3 * 9 * width) / 700
+  const shake = (axis: string) => (random(`wait-${axis}-${item.id}-${frame}`) - 0.5) * 2 * tremble
+  const ringSize = (2 * EMBLEM_RING.radius * width) / BRAND_LOGOS.emblem.width
+  return h(
+    'div',
+    { style: { transform: `translate(${shake('x')}px, ${shake('y')}px) scale(${pulse})` } },
+    h(
+      RingBadge,
+      { colors, width, frame, start: 0, seed: `wait-ring-${item.id}`, bolt: false },
+      h(ClockFace, { colors, size: ringSize * 0.86, kind, tick, total: ticks.length, progress, settle, dropped }),
+    ),
+  )
+}
+
+/** The text for a rule-frame band, its words spread over the ticks so the last one is out before the drop. */
+function waitWords(item: GraphicItem, colors: Colors, band: { width: number, height: number }, frame: number) {
+  const { words, title, ticks } = waitForItState(item, frame)
+  const wordAt = (index: number) => ticks[Math.min(ticks.length - 1, Math.floor((index * ticks.length) / words.length))]!
+  return h(
+    'div',
+    { style: { display: 'flex', gap: '0.2em', fontSize: Math.min(band.height * 0.86, band.width / (0.7 * Math.max(4, title.length))) } },
+    words.map((word, index) =>
+      h(
+        'div',
+        {
+          key: index,
+          style: slam(reveal(frame, wordAt(index), 8), 1.5, {
+            ...gradientText(colors, Math.max(10, band.height * 0.14)),
+            lineHeight: 1,
+            letterSpacing: -2,
+            whiteSpace: 'nowrap',
+            transform: 'skewX(-8deg)',
+          }),
+        },
+        word,
+      ),
+    ),
+  )
+}
+
+/** The full-frame flash that peaks on the drop and hides the cut. */
+const DropFlash: React.FC<WaitPartProps> = ({ item, colors, frame }) => {
+  const { flash, drop, tail } = waitForItState(item, frame)
+  const opacity = flash ? interpolate(frame, [drop - 2, drop, drop + tail], [0, 1, 0], clamp) : 0
+  return h(AbsoluteFill, { style: { background: `radial-gradient(circle, #ffffff, ${colors.soft})`, opacity } })
+}
+
 const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
-  const props = item.templateProps
-  const { flash, drop, ticks } = waitForItTiming(item.duration, props)
-  const kind = selectProp(item.templateKey, props, 'clock')
-  const words = textProp(props, 'title').split(/\s+/).filter(Boolean)
-  const dropWord = textProp(props, 'dropWord')
-  const dropped = frame >= drop
-  const tick = ticks.filter(at => at <= frame).length - 1
-  const sinceTick = frame - ticks[tick]!
-  const settle = interpolate(sinceTick, [0, 5], [0, 1], clamp)
-  const progress = interpolate(frame, [0, drop], [0, 1], clamp)
-  // The clock pulses on every tick and trembles harder as the drop comes closer.
-  const pulse = 1 + (1 - settle) * 0.06 + progress * 0.08
-  const tremble = progress ** 3 * 9
-  const shake = (axis: string) => (random(`wait-${axis}-${item.id}-${frame}`) - 0.5) * 2 * tremble
+  const { drop, title, dropped, tail, progress } = waitForItState(item, frame)
+  const dropWord = textProp(item.templateProps, 'dropWord')
   const landscape = width > height
   const badgeWidth = landscape ? 620 : 700
-  const badgeScale = badgeWidth / BRAND_LOGOS.emblem.width
-  const ringSize = 2 * EMBLEM_RING.radius * badgeScale
   const frameWidth = Math.min(width - 60, 1000)
-  const title = words.join(' ')
-  // Spread the words over the ticks, so the last one is out before the drop.
-  const wordAt = (index: number) => ticks[Math.min(ticks.length - 1, Math.floor((index * ticks.length) / words.length))]!
-  const tail = Math.max(1, item.duration - 1 - drop)
-  const flashOpacity = flash ? interpolate(frame, [drop - 2, drop, drop + tail], [0, 1, 0], clamp) : 0
   const wordIn = interpolate(frame, [drop, drop + 3], [0, 1], clamp)
   const wordOut = interpolate(frame, [drop + tail * 0.75, drop + tail], [1, 0], clamp)
   return h(
@@ -1594,15 +1649,7 @@ const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }
           AbsoluteFill,
           { style: { alignItems: 'center', justifyContent: 'center', gap: 10 } },
           h(AbsoluteFill, { style: { background: `radial-gradient(circle at 50% 45%, ${colors.glow}, transparent 60%)`, opacity: 0.2 + progress * 0.4 } }),
-          h(
-            'div',
-            { style: { transform: `translate(${shake('x')}px, ${shake('y')}px) scale(${pulse})` } },
-            h(
-              RingBadge,
-              { colors, width: badgeWidth, frame, start: 0, seed: `wait-ring-${item.id}`, bolt: false },
-              h(ClockFace, { colors, size: ringSize * 0.86, kind, tick, total: ticks.length, progress, settle, dropped }),
-            ),
-          ),
+          h(WaitClock, { item, colors, frame, width: badgeWidth }),
           title
             ? h(RuleFrame, {
                 colors,
@@ -1611,30 +1658,11 @@ const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }
                 seed: `wait-rules-${item.id}`,
                 bolt: false,
                 arcs: false,
-                content: band => h(
-                  'div',
-                  { style: { display: 'flex', gap: '0.2em', fontSize: Math.min(band.height * 0.86, band.width / (0.7 * Math.max(4, title.length))) } },
-                  words.map((word, index) =>
-                    h(
-                      'div',
-                      {
-                        key: index,
-                        style: slam(reveal(frame, wordAt(index), 8), 1.5, {
-                          ...gradientText(colors, Math.max(10, band.height * 0.14)),
-                          lineHeight: 1,
-                          letterSpacing: -2,
-                          whiteSpace: 'nowrap',
-                          transform: 'skewX(-8deg)',
-                        }),
-                      },
-                      word,
-                    ),
-                  ),
-                ),
+                content: band => waitWords(item, colors, band, frame),
               })
             : null,
         ),
-    h(AbsoluteFill, { style: { background: `radial-gradient(circle, #ffffff, ${colors.soft})`, opacity: flashOpacity } }),
+    h(DropFlash, { item, colors, frame }),
     dropped && dropWord
       ? h(
           AbsoluteFill,
@@ -1653,6 +1681,32 @@ const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }
           ),
         )
       : null,
+  )
+}
+
+const WaitForItLowerThird: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const colors = colorsFor(item)
+  const { title, dropped } = waitForItState(item, frame)
+  const clockWidth = 320
+  const frameWidth = Math.min(width - clockWidth + 25, 860)
+  return h(
+    AbsoluteFill,
+    null,
+    dropped
+      ? null
+      : h(
+          'div',
+          { style: { position: 'absolute', left: 30, bottom: safeInsets(width, height).bottom - 30, display: 'flex', alignItems: 'center' } },
+          h(WaitClock, { item, colors, frame, width: clockWidth }),
+          title
+            ? h(
+                'div',
+                { style: { marginLeft: -85 } },
+                h(RuleFrame, { colors, width: frameWidth, frame, start: 4, seed: `wait-rules-${item.id}`, bolt: false, arcs: false, content: band => waitWords(item, colors, band, frame) }),
+              )
+            : null,
+        ),
+    h(DropFlash, { item, colors, frame }),
   )
 }
 
@@ -1679,4 +1733,5 @@ export const MOTION_TEMPLATE_COMPONENTS: Record<MotionTemplateKey, React.FC<Temp
   'bolt-transition': BoltTransition,
   'neon-outro': NeonOutro,
   'wait-for-it': WaitForIt,
+  'wait-for-it-lower-third': WaitForItLowerThird,
 }

@@ -167,6 +167,7 @@ describe('motion templates', () => {
       'bolt-transition',
       'neon-outro',
       'wait-for-it',
+      'wait-for-it-lower-third',
     ])
   })
 

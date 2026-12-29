@@ -18,7 +18,7 @@ import { isAnimated, itemOpacityAt, itemTransformAt, itemVolumeAt } from '../sha
 import { animationState, animationStyle } from './animation'
 import { MediaFill, cropClipPath } from './media'
 import { MOTION_ACCENTS } from '../shared/video-templates'
-import { graphicSoundCues, soundPlacement, TEMPLATE_SOUNDS, waitForItTiming } from '../shared/template-sounds'
+import { graphicSoundCues, isWaitForIt, soundPlacement, TEMPLATE_SOUNDS, waitForItTiming } from '../shared/template-sounds'
 import { festiveTheme } from '../shared/festive-art'
 import { FestiveScenery } from './festive'
 import { MOTION_TEMPLATE_COMPONENTS, OWN_SCENERY } from './motion-templates'
@@ -119,8 +119,8 @@ function backdropStyle(item: GraphicItem, strength: number, fade: number): React
  * scenery fades out over the tail.
  */
 function dressing(item: GraphicItem, frame: number) {
-  if (item.templateKey !== 'wait-for-it') return { backdrop: 1, scenery: 1 }
-  const { drop } = waitForItTiming(item.duration, item.templateProps)
+  if (!isWaitForIt(item.templateKey)) return { backdrop: 1, scenery: 1 }
+  const { drop } = waitForItTiming(item.templateKey, item.duration, item.templateProps)
   if (frame < drop) return { backdrop: 1, scenery: 1 }
   return { backdrop: 0, scenery: Math.max(0, 1 - (frame - drop) / Math.max(1, item.duration - 1 - drop)) }
 }

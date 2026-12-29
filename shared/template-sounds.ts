@@ -75,16 +75,22 @@ export function clipRecapSlot(duration: number, mediaCount: number) {
   return Math.max(1, Math.floor(duration / Math.max(1, mediaCount)))
 }
 
+export type WaitForItKey = Extract<MotionTemplateKey, 'wait-for-it' | 'wait-for-it-lower-third'>
+
+export function isWaitForIt(key: MotionTemplateKey): key is WaitForItKey {
+  return key === 'wait-for-it' || key === 'wait-for-it-lower-third'
+}
+
 /**
  * Wait For It: the clock ticks at even intervals from frame 0 until the drop.
  * With a flash the drop lies a short tail before the end, so the flash can fade
  * over the new shot; with a hard cut the drop is the end of the item.
  */
-export function waitForItTiming(duration: number, props: GraphicItem['templateProps']) {
-  const flash = selectProp('wait-for-it', props, 'ending') === 'flash'
+export function waitForItTiming(templateKey: WaitForItKey, duration: number, props: GraphicItem['templateProps']) {
+  const flash = selectProp(templateKey, props, 'ending') === 'flash'
   const drop = Math.max(1, duration - (flash ? Math.min(14, Math.round(duration * 0.3)) : 0))
   // Very short items cannot fit every tick.
-  const count = Math.min(drop, Number(selectProp('wait-for-it', props, 'ticks')))
+  const count = Math.min(drop, Number(selectProp(templateKey, props, 'ticks')))
   return { flash, drop, ticks: Array.from({ length: count }, (_, index) => Math.round((index * drop) / count)) }
 }
 
@@ -94,6 +100,13 @@ function listCount(props: CueContext['props'], key: string, max: number) {
 }
 
 // --- Cues per template ------------------------------------------------------
+
+/** Every tick of the clock, louder towards the drop, then the flash. */
+function waitForItCues(templateKey: WaitForItKey, { duration, props }: CueContext): CueSpec[] {
+  const { flash, drop, ticks } = waitForItTiming(templateKey, duration, props)
+  const cues: CueSpec[] = ticks.map((frame, index) => ({ sound: 'tick', frame, volume: 0.6 + (0.4 * (index + 1)) / ticks.length }))
+  return flash ? [...cues, { sound: 'impact', frame: drop }, { sound: 'zap', frame: drop, volume: 0.8 }] : cues
+}
 
 // Frames point at the moment a hit lands: a slam's overshoot starts bright and
 // settles over a few frames, so the sound starts with it rather than after it.
@@ -165,12 +178,8 @@ const TEMPLATE_CUES: Record<MotionTemplateKey, (context: CueContext) => CueSpec[
     ]
   },
   'neon-outro': () => [{ sound: 'zap', frame: 18, volume: 0.8 }],
-  // Every tick of the clock, louder towards the drop, then the flash.
-  'wait-for-it': ({ duration, props }) => {
-    const { flash, drop, ticks } = waitForItTiming(duration, props)
-    const cues: CueSpec[] = ticks.map((frame, index) => ({ sound: 'tick', frame, volume: 0.6 + (0.4 * (index + 1)) / ticks.length }))
-    return flash ? [...cues, { sound: 'impact', frame: drop }, { sound: 'zap', frame: drop, volume: 0.8 }] : cues
-  },
+  'wait-for-it': context => waitForItCues('wait-for-it', context),
+  'wait-for-it-lower-third': context => waitForItCues('wait-for-it-lower-third', context),
 }
 
 const ENTRANCE_SOUNDS: Partial<Record<EntranceAnimation, TemplateSound>> = {

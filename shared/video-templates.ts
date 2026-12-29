@@ -22,6 +22,7 @@ export const MOTION_TEMPLATE_KEYS = [
   'bolt-transition',
   'neon-outro',
   'wait-for-it',
+  'wait-for-it-lower-third',
 ] as const
 export type MotionTemplateKey = typeof MOTION_TEMPLATE_KEYS[number]
 
@@ -133,6 +134,14 @@ const text = (key: string, label: string, maxLength = 120, placeholder?: string)
 const icon = (key: string, label: string): TemplateField => ({ key, label, kind: 'icon' })
 /** A fixed set of choices. Number-like keys are listed in ascending order. */
 const select = (key: string, label: string, options: Record<string, string>): TemplateField => ({ key, label, kind: 'select', options })
+
+/** Choices shared by both Wait For It layouts. */
+const WAIT_FIELDS: TemplateField[] = [
+  text('title', 'Tekst', 30),
+  select('clock', 'Klok', { clock: 'Wijzerklok', stopwatch: 'Stopwatch', countdown: 'Aftellen (3-2-1)' }),
+  select('ticks', 'Aantal tikken', { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 8: '8', 10: '10' }),
+  select('ending', 'Einde', { flash: 'Flits op de drop', cut: 'Harde cut' }),
+]
 
 export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinition> = {
   'gig-announcement': {
@@ -452,13 +461,23 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultExit: 'none',
     defaultBackdrop: 0.45,
     fields: [
-      text('title', 'Tekst', 30),
-      select('clock', 'Klok', { clock: 'Wijzerklok', stopwatch: 'Stopwatch', countdown: 'Aftellen (3-2-1)' }),
-      select('ticks', 'Aantal tikken', { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 8: '8', 10: '10' }),
-      select('ending', 'Einde', { flash: 'Flits op de drop', cut: 'Harde cut' }),
+      ...WAIT_FIELDS,
       text('dropWord', 'Dropwoord (bij flits)', 14, 'NU!'),
     ],
     defaults: { title: 'WAIT FOR IT...', clock: 'clock', ticks: '3', ending: 'flash', dropWord: '' },
+  },
+  'wait-for-it-lower-third': {
+    key: 'wait-for-it-lower-third',
+    label: 'Wait For It Lower Third',
+    description: 'De aftikkende klok klein onderin beeld, met de tekst ernaast tussen de neonlijnen. Je clip blijft zichtbaar tot de drop.',
+    category: 'Titels',
+    defaultDurationSeconds: 3,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'whip',
+    defaultExit: 'none',
+    defaultBackdrop: 0,
+    fields: WAIT_FIELDS,
+    defaults: { title: 'WAIT FOR IT...', clock: 'clock', ticks: '3', ending: 'cut' },
   },
 }
 

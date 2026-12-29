@@ -99,14 +99,20 @@ describe('graphic sound cues', () => {
     expect(frames({ ...item, templateProps: { ...props, ending: 'cut' } })).toEqual([['tick', 0], ['tick', 30], ['tick', 60]])
     expect(frames({ ...item, templateProps: { ...props, ending: 'cut', ticks: '5' } })).toHaveLength(5)
     // Unknown choices fall back to the template defaults, and tiny items keep valid ticks.
-    expect(waitForItTiming(90, { ticks: 'veel', ending: 'x' })).toEqual(waitForItTiming(90, props))
+    expect(waitForItTiming('wait-for-it', 90, { ticks: 'veel', ending: 'x' })).toEqual(waitForItTiming('wait-for-it', 90, props))
     for (const duration of [1, 2, 6, 15]) {
-      const { drop, ticks } = waitForItTiming(duration, { ...props, ticks: '10' })
+      const { drop, ticks } = waitForItTiming('wait-for-it', duration, { ...props, ticks: '10' })
       expect(ticks[0]).toBe(0)
       expect(new Set(ticks).size).toBe(ticks.length)
       expect(ticks.at(-1)!).toBeLessThan(drop)
       expect(drop).toBeLessThanOrEqual(duration)
     }
+  })
+
+  it('ends the Wait For It lower third in a hard cut unless a flash is chosen', () => {
+    const item = graphic('wait-for-it-lower-third', { duration: 90, entrance: 'none' })
+    expect(frames(item)).toEqual([['tick', 0], ['tick', 30], ['tick', 60]])
+    expect(frames({ ...item, templateProps: { ...item.templateProps, ending: 'flash' } })).toEqual(frames(graphic('wait-for-it', { duration: 90, entrance: 'none' })))
   })
 
   it('punches every Hype Title line', () => {
