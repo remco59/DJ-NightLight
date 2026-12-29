@@ -3,9 +3,9 @@ import { createElement as h, Fragment } from 'react'
 import { AbsoluteFill, Img, interpolate, random, Sequence, staticFile, useVideoConfig } from 'remotion'
 import type { GraphicItem, ProjectAssetMap } from '../shared/video-project'
 import type { LucideIconName } from '../shared/lucide-icons'
-import { MOTION_ACCENTS, iconProp, listProp, parseGigRow, textProp, type MotionTemplateKey } from '../shared/video-templates'
+import { MOTION_ACCENTS, iconProp, listProp, parseGigRow, selectProp, textProp, type MotionTemplateKey } from '../shared/video-templates'
 import { FESTIVE_TUNING, festiveThemeOf as themeOf, logoOrnaments, ruleOrnaments, topOrnaments, type LogoOrnamentKind } from '../shared/festive-art'
-import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine } from '../shared/template-sounds'
+import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine, waitForItTiming } from '../shared/template-sounds'
 import { safeInsets } from '../shared/template-layout'
 import { stagger } from './animation'
 import { BRAND_LOGOS, type BrandLogo } from './brand-logo'
@@ -1502,6 +1502,160 @@ const NeonOutro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
   )
 }
 
+/** Clock face drawn inside the ring badge, `size` px across. */
+const ClockFace: React.FC<{
+  colors: Colors
+  size: number
+  kind: string
+  /** Ticks so far and in total; the last tick leads into the drop. */
+  tick: number
+  total: number
+  /** Continuous progress to the drop, for the stopwatch dial. */
+  progress: number
+  /** 0→1 settle of the current tick. */
+  settle: number
+  dropped: boolean
+}> = ({ colors, size, kind, tick, total, progress, settle, dropped }) => {
+  if (kind === 'countdown') {
+    return h(
+      'div',
+      { style: { ...gradientText(colors, 30), fontSize: size * (total - tick > 9 ? 0.5 : 0.68), lineHeight: 1, letterSpacing: -8, ...slam(settle, 1.7, { transform: 'skewX(-8deg)' }), visibility: dropped ? 'hidden' : undefined } },
+      String(total - tick),
+    )
+  }
+  const stopwatch = kind === 'stopwatch'
+  // Each tick jumps the hand one step and overshoots a little; the drop is exactly 12 o'clock.
+  const step = stopwatch ? 360 / total : 30
+  const overshoot = Math.sin(settle * Math.PI) * 5
+  const angle = dropped ? 0 : -(total - tick) * step + (tick ? (settle - 1) * step : 0) + overshoot
+  const marks = Array.from({ length: 12 }, (_, index) =>
+    h('line', {
+      key: index,
+      x1: 0,
+      y1: index % 3 ? -84 : -78,
+      x2: 0,
+      y2: -92,
+      stroke: index % 3 ? colors.soft : '#ffffff',
+      strokeWidth: index % 3 ? 3 : 6,
+      strokeLinecap: 'round',
+      transform: `rotate(${index * 30})`,
+    }),
+  )
+  const arc = 2 * Math.PI * 66
+  const hand = (key: string, turn: number, length: number, width: number, stroke: string) =>
+    h('line', { key, x1: 0, y1: 14, x2: 0, y2: -length, stroke, strokeWidth: width, strokeLinecap: 'round', transform: `rotate(${turn})` })
+  return h(
+    'svg',
+    { width: size, height: size, viewBox: '-100 -100 200 200', style: { overflow: 'visible', filter: `drop-shadow(0 0 ${size * 0.03}px ${colors.glow})` } },
+    marks,
+    stopwatch
+      ? h('circle', { r: 66, fill: 'none', stroke: colors.accent, strokeWidth: 9, strokeLinecap: 'butt', strokeDasharray: `${arc * progress} ${arc}`, transform: 'rotate(-90)' })
+      // The hour hand creeps up to twelve with the minute hand.
+      : hand('hour', angle / 12, 46, 9, colors.soft),
+    hand('minute', angle, stopwatch ? 76 : 72, stopwatch ? 5 : 7, '#ffffff'),
+    h('circle', { r: 8, fill: colors.accent, stroke: '#ffffff', strokeWidth: 3 }),
+  )
+}
+
+const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const colors = colorsFor(item)
+  const props = item.templateProps
+  const { flash, drop, ticks } = waitForItTiming(item.duration, props)
+  const kind = selectProp(item.templateKey, props, 'clock')
+  const words = textProp(props, 'title').split(/\s+/).filter(Boolean)
+  const dropWord = textProp(props, 'dropWord')
+  const dropped = frame >= drop
+  const tick = ticks.filter(at => at <= frame).length - 1
+  const sinceTick = frame - ticks[tick]!
+  const settle = interpolate(sinceTick, [0, 5], [0, 1], clamp)
+  const progress = interpolate(frame, [0, drop], [0, 1], clamp)
+  // The clock pulses on every tick and trembles harder as the drop comes closer.
+  const pulse = 1 + (1 - settle) * 0.06 + progress * 0.08
+  const tremble = progress ** 3 * 9
+  const shake = (axis: string) => (random(`wait-${axis}-${item.id}-${frame}`) - 0.5) * 2 * tremble
+  const landscape = width > height
+  const badgeWidth = landscape ? 620 : 700
+  const badgeScale = badgeWidth / BRAND_LOGOS.emblem.width
+  const ringSize = 2 * EMBLEM_RING.radius * badgeScale
+  const frameWidth = Math.min(width - 60, 1000)
+  const title = words.join(' ')
+  // Spread the words over the ticks, so the last one is out before the drop.
+  const wordAt = (index: number) => ticks[Math.min(ticks.length - 1, Math.floor((index * ticks.length) / words.length))]!
+  const tail = Math.max(1, item.duration - 1 - drop)
+  const flashOpacity = flash ? interpolate(frame, [drop - 2, drop, drop + tail], [0, 1, 0], clamp) : 0
+  const wordIn = interpolate(frame, [drop, drop + 3], [0, 1], clamp)
+  const wordOut = interpolate(frame, [drop + tail * 0.75, drop + tail], [1, 0], clamp)
+  return h(
+    AbsoluteFill,
+    null,
+    dropped
+      ? h(ArcBurst, { colors, logo: 'emblem', width: Math.max(width, height) * 1.1, opacity: flicker(frame, `wait-burst-${item.id}`, drop) * wordOut })
+      : h(
+          AbsoluteFill,
+          { style: { alignItems: 'center', justifyContent: 'center', gap: 10 } },
+          h(AbsoluteFill, { style: { background: `radial-gradient(circle at 50% 45%, ${colors.glow}, transparent 60%)`, opacity: 0.2 + progress * 0.4 } }),
+          h(
+            'div',
+            { style: { transform: `translate(${shake('x')}px, ${shake('y')}px) scale(${pulse})` } },
+            h(
+              RingBadge,
+              { colors, width: badgeWidth, frame, start: 0, seed: `wait-ring-${item.id}`, bolt: false },
+              h(ClockFace, { colors, size: ringSize * 0.86, kind, tick, total: ticks.length, progress, settle, dropped }),
+            ),
+          ),
+          title
+            ? h(RuleFrame, {
+                colors,
+                width: frameWidth,
+                frame,
+                seed: `wait-rules-${item.id}`,
+                bolt: false,
+                arcs: false,
+                content: band => h(
+                  'div',
+                  { style: { display: 'flex', gap: '0.2em', fontSize: Math.min(band.height * 0.86, band.width / (0.7 * Math.max(4, title.length))) } },
+                  words.map((word, index) =>
+                    h(
+                      'div',
+                      {
+                        key: index,
+                        style: slam(reveal(frame, wordAt(index), 8), 1.5, {
+                          ...gradientText(colors, Math.max(10, band.height * 0.14)),
+                          lineHeight: 1,
+                          letterSpacing: -2,
+                          whiteSpace: 'nowrap',
+                          transform: 'skewX(-8deg)',
+                        }),
+                      },
+                      word,
+                    ),
+                  ),
+                ),
+              })
+            : null,
+        ),
+    h(AbsoluteFill, { style: { background: `radial-gradient(circle, #ffffff, ${colors.soft})`, opacity: flashOpacity } }),
+    dropped && dropWord
+      ? h(
+          AbsoluteFill,
+          { style: { alignItems: 'center', justifyContent: 'center', opacity: wordOut } },
+          h(
+            'div',
+            {
+              style: slam(wordIn, 1.6, {
+                ...gradientText(colors, 30, true),
+                fontSize: Math.min(300, (Math.min(width, 1700) * 1.3) / Math.max(4, dropWord.length)),
+                letterSpacing: -6,
+                transform: `${TILT} skewX(-8deg)`,
+              }),
+            },
+            dropWord,
+          ),
+        )
+      : null,
+  )
+}
+
 /**
  * Templates that fill the canvas themselves and therefore draw the festive
  * scenery between their own background and content.
@@ -1524,4 +1678,5 @@ export const MOTION_TEMPLATE_COMPONENTS: Record<MotionTemplateKey, React.FC<Temp
   'now-playing': NowPlaying,
   'bolt-transition': BoltTransition,
   'neon-outro': NeonOutro,
+  'wait-for-it': WaitForIt,
 }

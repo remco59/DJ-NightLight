@@ -1,13 +1,14 @@
 // Sound effects that motion templates play on their hit moments (a bolt
 // strike, a letter slam, a whip entrance). The files are cut from real
-// recordings by scripts/sfx/process-sfx.mjs; see public/sfx/LICENSE.txt.
+// recordings by scripts/sfx/process-sfx.mjs (the tick is synthesised by
+// scripts/sfx/generate-tick.mjs); see public/sfx/LICENSE.txt.
 //
 // Cue frames live in the same frame space as the template animations in
 // remotion/motion-templates.ts: those use fixed frame numbers that do not
 // scale with fps, so a cue at frame 26 stays on the bolt strike at any rate.
 
 import type { GraphicItem } from './video-project'
-import type { EntranceAnimation, ExitAnimation, MotionTemplateDefinition, MotionTemplateKey } from './video-templates'
+import { selectProp, type EntranceAnimation, type ExitAnimation, type MotionTemplateDefinition, type MotionTemplateKey } from './video-templates'
 
 /**
  * `seconds` is the file length; `hit` is where the moment of impact lies in
@@ -24,6 +25,7 @@ export const TEMPLATE_SOUNDS = {
   swish: { label: 'Swish', file: 'sfx/swish.wav', seconds: 0.4, hit: 0.05 },
   swoosh: { label: 'Swoosh', file: 'sfx/swoosh.wav', seconds: 0.7, hit: 0 },
   glitch: { label: 'Glitch', file: 'sfx/glitch.wav', seconds: 0.45, hit: 0 },
+  tick: { label: 'Tik', file: 'sfx/tick.wav', seconds: 0.2, hit: 0 },
 } as const
 export type TemplateSound = keyof typeof TEMPLATE_SOUNDS
 export const TEMPLATE_SOUND_KEYS = Object.keys(TEMPLATE_SOUNDS) as TemplateSound[]
@@ -71,6 +73,19 @@ export function hypeTitleLineFrames(duration: number, lineCount: number) {
 /** Clip Recap: how long each photo or clip stays on screen. */
 export function clipRecapSlot(duration: number, mediaCount: number) {
   return Math.max(1, Math.floor(duration / Math.max(1, mediaCount)))
+}
+
+/**
+ * Wait For It: the clock ticks at even intervals from frame 0 until the drop.
+ * With a flash the drop lies a short tail before the end, so the flash can fade
+ * over the new shot; with a hard cut the drop is the end of the item.
+ */
+export function waitForItTiming(duration: number, props: GraphicItem['templateProps']) {
+  const flash = selectProp('wait-for-it', props, 'ending') === 'flash'
+  const drop = Math.max(1, duration - (flash ? Math.min(14, Math.round(duration * 0.3)) : 0))
+  // Very short items cannot fit every tick.
+  const count = Math.min(drop, Number(selectProp('wait-for-it', props, 'ticks')))
+  return { flash, drop, ticks: Array.from({ length: count }, (_, index) => Math.round((index * drop) / count)) }
 }
 
 function listCount(props: CueContext['props'], key: string, max: number) {
@@ -150,6 +165,12 @@ const TEMPLATE_CUES: Record<MotionTemplateKey, (context: CueContext) => CueSpec[
     ]
   },
   'neon-outro': () => [{ sound: 'zap', frame: 18, volume: 0.8 }],
+  // Every tick of the clock, louder towards the drop, then the flash.
+  'wait-for-it': ({ duration, props }) => {
+    const { flash, drop, ticks } = waitForItTiming(duration, props)
+    const cues: CueSpec[] = ticks.map((frame, index) => ({ sound: 'tick', frame, volume: 0.6 + (0.4 * (index + 1)) / ticks.length }))
+    return flash ? [...cues, { sound: 'impact', frame: drop }, { sound: 'zap', frame: drop, volume: 0.8 }] : cues
+  },
 }
 
 const ENTRANCE_SOUNDS: Partial<Record<EntranceAnimation, TemplateSound>> = {

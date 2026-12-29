@@ -166,6 +166,7 @@ describe('motion templates', () => {
       'now-playing',
       'bolt-transition',
       'neon-outro',
+      'wait-for-it',
     ])
   })
 
@@ -185,6 +186,14 @@ describe('motion templates', () => {
     for (const template of Object.values(MOTION_TEMPLATES)) {
       for (const field of template.fields.filter(field => field.kind === 'icon')) {
         expect(isLucideIcon(template.defaults[field.key]), `${template.key}.${field.key}`).toBe(true)
+      }
+    }
+  })
+
+  it('defaults every select field to one of its options', () => {
+    for (const template of Object.values(MOTION_TEMPLATES)) {
+      for (const field of template.fields.filter(field => field.kind === 'select')) {
+        expect(Object.keys(field.options!), `${template.key}.${field.key}`).toContain(template.defaults[field.key])
       }
     }
   })

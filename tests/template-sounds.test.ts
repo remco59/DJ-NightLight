@@ -10,6 +10,7 @@ import {
   soundFrames,
   soundPlacement,
   templateHasSound,
+  waitForItTiming,
 } from '../shared/template-sounds'
 import { createGraphicItem, createVideoProject, parseVideoProject, type GraphicItem } from '../shared/video-project'
 import { MOTION_TEMPLATES, type MotionTemplateKey } from '../shared/video-templates'
@@ -87,6 +88,25 @@ describe('graphic sound cues', () => {
     expect(frames(graphic('bolt-transition', { duration: 30 }))).toEqual([['impact', 14], ['zap', 15]])
     expect(frames(graphic('bolt-transition', { duration: 60 }))).toEqual([['impact', 29], ['zap', 30]])
     expect(boltTransitionMid(2)).toBe(3)
+  })
+
+  it('ticks Wait For It towards its drop', () => {
+    const item = graphic('wait-for-it', { duration: 90, entrance: 'none' })
+    const props = item.templateProps
+    // The drop lies 14 frames before the end; the ticks divide the wait evenly.
+    expect(frames(item)).toEqual([['tick', 0], ['tick', 25], ['tick', 51], ['impact', 76], ['zap', 76]])
+    // A hard cut drops on the end of the item, without a hit of its own.
+    expect(frames({ ...item, templateProps: { ...props, ending: 'cut' } })).toEqual([['tick', 0], ['tick', 30], ['tick', 60]])
+    expect(frames({ ...item, templateProps: { ...props, ending: 'cut', ticks: '5' } })).toHaveLength(5)
+    // Unknown choices fall back to the template defaults, and tiny items keep valid ticks.
+    expect(waitForItTiming(90, { ticks: 'veel', ending: 'x' })).toEqual(waitForItTiming(90, props))
+    for (const duration of [1, 2, 6, 15]) {
+      const { drop, ticks } = waitForItTiming(duration, { ...props, ticks: '10' })
+      expect(ticks[0]).toBe(0)
+      expect(new Set(ticks).size).toBe(ticks.length)
+      expect(ticks.at(-1)!).toBeLessThan(drop)
+      expect(drop).toBeLessThanOrEqual(duration)
+    }
   })
 
   it('punches every Hype Title line', () => {
