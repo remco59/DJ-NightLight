@@ -75,7 +75,7 @@ async function main() {
       imageFormat: 'png',
       scale: 0.5,
       ...browser,
-      delayRenderTimeoutInMilliseconds: 60_000,
+      timeoutInMilliseconds: 60_000,
     })
     await sharp(png).resize({ width: WIDTH }).webp({ quality: 82 }).toFile(resolve(OUTPUT_DIR, `${key}.webp`))
     await rm(png, { force: true })

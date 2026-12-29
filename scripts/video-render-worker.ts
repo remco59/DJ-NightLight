@@ -11,6 +11,7 @@ import type { VideoDesign } from '../shared/video-generator'
 import { RENDER_ENGINE_LABELS, parseRenderEngineSetting, resolveRenderEngine } from '../shared/render-engine'
 import { detectRenderCapabilities, renderOptionsFor, type RenderCapabilities } from './render-engine'
 import { ensureVideoRenderProxy } from './render-proxy'
+import { retryOnRenderTimeout } from './render-retry'
 import {
   collectProjectAssetIds,
   parseVideoProject,
@@ -278,7 +279,7 @@ async function renderComposition(job: JobRow, serveUrl: string, cancelSignal: Ca
 
   let lastPercent = 1
   try {
-    await renderMedia({
+    await retryOnRenderTimeout(() => renderMedia({
       composition,
       serveUrl,
       codec: 'h264',
@@ -286,7 +287,7 @@ async function renderComposition(job: JobRow, serveUrl: string, cancelSignal: Ca
       inputProps,
       ...browser,
       ...engineOptions,
-      delayRenderTimeoutInMilliseconds: 60_000,
+      timeoutInMilliseconds: 60_000,
       cancelSignal,
       onProgress: ({ progress }) => {
         const percent = Math.max(2, Math.min(99, Math.round(progress * 100)))
@@ -298,7 +299,7 @@ async function renderComposition(job: JobRow, serveUrl: string, cancelSignal: Ca
           WHERE id = ${job.id} AND status = 'rendering'
         `.catch(() => undefined)
       },
-    })
+    }), error => console.warn(`Video job ${job.id} timed out, rendering it once more`, error))
 
     const completed = await sql`
       UPDATE video_render_jobs
@@ -390,7 +391,7 @@ async function renderProjectThumbnail(row: ThumbnailProjectRow, serveUrl: string
       frame: projectThumbnailFrame(project),
       imageFormat: 'jpeg',
       ...browser,
-      delayRenderTimeoutInMilliseconds: 60_000,
+      timeoutInMilliseconds: 60_000,
     })
 
     const updated = await sql`
