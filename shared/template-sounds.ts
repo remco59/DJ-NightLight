@@ -94,6 +94,28 @@ export function waitForItTiming(templateKey: WaitForItKey, duration: number, pro
   return { flash, drop, ticks: Array.from({ length: count }, (_, index) => Math.round((index * drop) / count)) }
 }
 
+/** Jaar Intro: the frame each digit of the year locks in; the last one is the big hit. */
+export function yearIntroLocks(length: number) {
+  return Array.from({ length }, (_, index) => 14 + index * 6)
+}
+
+/** Jaar in Cijfers: the frame each number slams in and starts counting. */
+export function yearStatFrames(duration: number, count: number) {
+  const step = Math.max(4, Math.min(20, Math.floor((duration * 0.5) / Math.max(1, count))))
+  return Array.from({ length: count }, (_, index) => 14 + index * step)
+}
+
+/** Jaar Tour: the frame each gig ticks into the list. */
+export function yearTourFrames(duration: number, count: number) {
+  const step = Math.max(1, Math.min(8, Math.floor((duration * 0.5) / Math.max(1, count))))
+  return Array.from({ length: count }, (_, index) => 14 + index * step)
+}
+
+/** Jaarwisseling: the frame the new year locks in with a flash. */
+export function yearChangeAt(duration: number) {
+  return Math.round(duration * 0.45)
+}
+
 function listCount(props: CueContext['props'], key: string, max: number) {
   const value = props[key]
   return Array.isArray(value) ? Math.min(max, value.filter(entry => typeof entry === 'string' && entry).length) : 0
@@ -180,6 +202,35 @@ const TEMPLATE_CUES: Record<MotionTemplateKey, (context: CueContext) => CueSpec[
   'neon-outro': () => [{ sound: 'zap', frame: 18, volume: 0.8 }],
   'wait-for-it': context => waitForItCues('wait-for-it', context),
   'wait-for-it-lower-third': context => waitForItCues('wait-for-it-lower-third', context),
+  // Every digit clicks in; the last one lands with the flash and the arcs.
+  'year-intro': ({ props }) => {
+    const locks = yearIntroLocks(typeof props.year === 'string' ? props.year.trim().length : 0)
+    return locks.flatMap((frame, index): CueSpec[] => index < locks.length - 1
+      ? [{ sound: 'punch', frame, volume: 0.6 }]
+      : [{ sound: 'impact', frame }, { sound: 'zap', frame, volume: 0.7 }])
+  },
+  // The headline's rule frame strikes its bolt at 12, then every number slams in.
+  'year-stats': ({ duration, props }) => [
+    { sound: 'zap', frame: 12, volume: 0.6 },
+    ...yearStatFrames(duration, listCount(props, 'stats', 4)).map((frame): CueSpec => ({ sound: 'punch', frame, volume: 0.8 })),
+  ],
+  'year-tour': ({ duration, props }) => [
+    { sound: 'zap', frame: 12, volume: 0.6 },
+    ...yearTourFrames(duration, listCount(props, 'gigs', 16)).map((frame): CueSpec => ({ sound: 'tick', frame, volume: 0.7 })),
+  ],
+  // The month slams into the ring at 8, then the ring's bolt strikes at 14.
+  'year-moment': () => [
+    { sound: 'punch', frame: 8, volume: 0.6 },
+    { sound: 'zap', frame: 14, volume: 0.5 },
+  ],
+  'year-change': ({ duration }) => {
+    const change = yearChangeAt(duration)
+    return [
+      { sound: 'punch', frame: 4, volume: 0.6 },
+      { sound: 'impact', frame: change },
+      { sound: 'zap', frame: change, volume: 0.8 },
+    ]
+  },
 }
 
 const ENTRANCE_SOUNDS: Partial<Record<EntranceAnimation, TemplateSound>> = {

@@ -3,9 +3,9 @@ import { createElement as h, Fragment } from 'react'
 import { AbsoluteFill, Img, interpolate, random, Sequence, staticFile, useVideoConfig } from 'remotion'
 import type { GraphicItem, ProjectAssetMap } from '../shared/video-project'
 import type { LucideIconName } from '../shared/lucide-icons'
-import { MOTION_ACCENTS, iconProp, listProp, parseGigRow, selectProp, textProp, type MotionTemplateKey } from '../shared/video-templates'
+import { MOTION_ACCENTS, countUp, iconProp, listProp, parseGigRow, parseStatRow, parseTourRow, selectProp, textProp, type MotionTemplateKey } from '../shared/video-templates'
 import { FESTIVE_TUNING, festiveThemeOf as themeOf, logoOrnaments, ruleOrnaments, topOrnaments, type LogoOrnamentKind } from '../shared/festive-art'
-import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine, waitForItTiming, type WaitForItKey } from '../shared/template-sounds'
+import { boltTransitionMid, clipRecapSlot, hypeTitlePerLine, waitForItTiming, yearChangeAt, yearIntroLocks, yearStatFrames, yearTourFrames, type WaitForItKey } from '../shared/template-sounds'
 import { safeInsets } from '../shared/template-layout'
 import { stagger } from './animation'
 import { BRAND_LOGOS, type BrandLogo } from './brand-logo'
@@ -1701,6 +1701,228 @@ const WaitForItLowerThird: React.FC<TemplateRenderProps> = ({ item, frame, width
   )
 }
 
+// ── Year recap ──────────────────────────────────────────────────────────────
+
+/**
+ * A year as an odometer. `offset` is how many digits each reel still has to
+ * roll before it shows its own digit; 0 is locked in. Other characters stand still.
+ */
+const YearReels: React.FC<{
+  colors: Colors
+  year: string
+  size: number
+  offset: (index: number) => number
+}> = ({ colors, year, size, offset }) => {
+  const glyph = (value: string, y: number) =>
+    h('div', { key: value, style: { ...gradientText(colors), filter: undefined, paddingInline: 0, position: 'absolute', inset: 0, textAlign: 'center', transform: `translateY(${y * 100}%)` } }, value)
+  return h(
+    'div',
+    { style: { display: 'flex', fontSize: size, lineHeight: 1.1, transform: 'skewX(-8deg)', filter: `drop-shadow(0 0 ${size * 0.09}px ${colors.glow}) drop-shadow(0 12px 30px rgba(0,0,0,.7))` } },
+    [...year].map((character, index) => {
+      const digit = /\d/.test(character) ? Number(character) : null
+      const position = digit === null ? 0 : digit - offset(index)
+      const current = Math.floor(position)
+      const part = position - current
+      const wrap = (value: number) => String(((value % 10) + 10) % 10)
+      return h(
+        'div',
+        // Clipped above and below only: italic digits lean out of their column.
+        { key: index, style: { position: 'relative', width: '0.72em', height: '1.1em', clipPath: 'inset(0 -40%)' } },
+        digit === null ? glyph(character, 0) : [glyph(wrap(current), -part), part ? glyph(wrap(current + 1), 1 - part) : null],
+      )
+    }),
+  )
+}
+
+/** Font size at which a year fills `width`. */
+const yearSize = (width: number, year: string) => Math.min(460, width / (0.74 * Math.max(4, year.length)))
+
+const YearIntro: React.FC<TemplateRenderProps> = ({ item, frame, width }) => {
+  const colors = colorsFor(item)
+  const props = item.templateProps
+  const year = textProp(props, 'year').trim()
+  const title = textProp(props, 'title')
+  // Shared with the sound cues so every lock clicks on its frame.
+  const locks = yearIntroLocks(year.length)
+  const landed = locks.at(-1) ?? 0
+  const flash = interpolate(frame, [landed - 1, landed, landed + 9], [0, 0.6, 0], clamp)
+  const kick = interpolate(frame, [landed - 1, landed, landed + 8], [1, 1.1, 1], clamp)
+  // Each reel spins further than the one before it and slows into its digit.
+  const offset = (index: number) => (6 + index * 4) * (1 - interpolate(frame, [0, locks[index]!], [0, 1], clamp)) ** 2
+  return h(
+    AbsoluteFill,
+    { style: { alignItems: 'center', justifyContent: 'center', gap: 26 } },
+    h(ArcBurst, { colors, width: Math.min(width * 1.15, 1700), opacity: flicker(frame, `year-arcs-${item.id}`, landed) }),
+    textProp(props, 'kicker') ? h(LeadIn, { colors, frame, start: 2 }, textProp(props, 'kicker')) : null,
+    h('div', { style: { transform: `${TILT} scale(${kick})` } }, h(YearReels, { colors, year, size: yearSize(Math.min(width - 110, 1300), year), offset })),
+    title
+      ? h(RuleFrame, { colors, width: Math.min(width - 80, 900), frame, start: landed, seed: `year-rules-${item.id}`, bolt: false, arcs: false, content: band => bandText(colors, band, title, reveal(frame, landed + 4, 12)) })
+      : null,
+    h(AbsoluteFill, { style: { background: colors.soft, opacity: flash } }),
+  )
+}
+
+const YearStats: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const colors = colorsFor(item)
+  const props = item.templateProps
+  const landscape = width > height
+  const safe = safeInsets(width, height)
+  const rows = listProp(props, 'stats').filter(Boolean).slice(0, 4)
+  const starts = yearStatFrames(item.duration, rows.length)
+  const headline = textProp(props, 'headline')
+  // Stacked rows share the height below the headline; in landscape they share the width.
+  const space = height - (landscape ? 0 : safe.top - 60 + safe.bottom + 330)
+  const rowHeight = Math.min(300, space / Math.max(1, rows.length))
+  const columnWidth = landscape ? (width - 200) / Math.max(1, rows.length) : width - 140
+  const stats = rows.map((row, index) => {
+    const { value, label } = parseStatRow(row)
+    const start = starts[index]!
+    const count = interpolate(frame, [start, start + 18], [0, 1], { ...clamp, easing: t => 1 - (1 - t) ** 3 })
+    const size = Math.min(landscape ? 230 : rowHeight * 0.68, columnWidth / (0.7 * Math.max(2, value.length)))
+    return h(
+      'div',
+      { key: index, style: { width: columnWidth, display: 'flex', flexDirection: 'column', alignItems: 'center' } },
+      h('div', { style: slam(reveal(frame, start, 8), 1.5, { ...gradientText(colors, 26, index % 2 === 1), fontSize: size, lineHeight: 1, letterSpacing: -4, whiteSpace: 'nowrap', transform: 'skewX(-8deg)' }) }, countUp(value, count)),
+      label ? h('div', { style: { ...display, fontSize: Math.min(TYPE.fact, rowHeight * 0.18), lineHeight: 1.1, letterSpacing: 4, whiteSpace: 'nowrap', textShadow: glow(colors, 20), opacity: reveal(frame, start + 4, 10) } }, label) : null,
+    )
+  })
+  return h(
+    AbsoluteFill,
+    { style: { padding: landscape ? '70px 100px' : `${safe.top - 60}px 70px ${safe.bottom}px`, alignItems: 'center', justifyContent: landscape ? 'center' : undefined, gap: landscape ? 60 : 20 } },
+    headline
+      ? h(RuleFrame, { colors, width: Math.min(width - 60, 900), frame, seed: `stats-rules-${item.id}`, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) })
+      : null,
+    h('div', { style: { flex: landscape ? undefined : 1, display: 'flex', flexDirection: landscape ? 'row' : 'column', alignItems: 'center', justifyContent: 'space-evenly', transform: TILT } }, stats),
+  )
+}
+
+const YearTour: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const colors = colorsFor(item)
+  const props = item.templateProps
+  const landscape = width > height
+  const safe = safeInsets(width, height)
+  const gigs = listProp(props, 'gigs').filter(Boolean).slice(0, 16).map(parseTourRow)
+  const starts = yearTourFrames(item.duration, gigs.length)
+  const headline = textProp(props, 'headline')
+  const closing = textProp(props, 'closing')
+  const columns = landscape && gigs.length > 6 ? 2 : 1
+  const perColumn = Math.ceil(gigs.length / columns)
+  const padding = { top: landscape ? 50 : safe.top - 60, bottom: landscape ? 50 : safe.bottom - 20 }
+  const headWidth = Math.min(width - 60, landscape ? 700 : 900)
+  // The list takes what the headline (rule frame) and the closing line leave over.
+  const space = height - padding.top - padding.bottom - headWidth * 0.36 - 90
+  const rowHeight = Math.min(100, space / Math.max(1, perColumn))
+  const columnWidth = Math.min(920, (width - 120 - (columns - 1) * 70) / columns)
+  const size = Math.min(TYPE.fact, rowHeight * 0.56)
+  const list = gigs.map((gig, index) => {
+    const t = reveal(frame, starts[index]!, 7)
+    // Long names shrink to stay on their line.
+    const room = columnWidth - size * 5.2
+    const fit = Math.min(1, room / (size * (0.72 * gig.title.length + 0.5 * gig.place.length + (gig.place ? 1 : 0))))
+    return h(
+      'div',
+      {
+        key: index,
+        style: {
+          width: columnWidth,
+          height: rowHeight,
+          display: 'flex',
+          alignItems: 'center',
+          borderBottom: (index + 1) % perColumn && index < gigs.length - 1 ? `1px solid ${colors.accent}40` : '1px solid transparent',
+          opacity: t,
+          transform: `translateX(${(1 - t) * -70}px)`,
+          filter: t < 1 ? `brightness(${1 + (1 - t) * 1.5})` : undefined,
+        },
+      },
+      h('div', { style: { ...gradientText(colors, 10), width: size * 5, flexShrink: 0, fontSize: size, lineHeight: 1.1, whiteSpace: 'nowrap' } }, gig.date),
+      h('div', { style: { ...display, fontStyle: 'normal', flex: 1, fontSize: size * fit, lineHeight: 1.1, whiteSpace: 'nowrap', textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, gig.title),
+      gig.place ? h('div', { style: { ...body, fontSize: size * 0.68 * fit, fontWeight: 700, color: colors.soft, whiteSpace: 'nowrap', textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, gig.place) : null,
+    )
+  })
+  return h(
+    AbsoluteFill,
+    { style: { padding: `${padding.top}px 60px ${padding.bottom}px`, alignItems: 'center', gap: 24 } },
+    headline
+      ? h(RuleFrame, { colors, width: headWidth, frame, seed: `tour-rules-${item.id}`, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) })
+      : null,
+    h(
+      'div',
+      { style: { flex: 1, display: 'flex', alignItems: 'center', gap: 70 } },
+      Array.from({ length: columns }, (_, column) =>
+        h('div', { key: column, style: { alignSelf: columns > 1 ? 'flex-start' : undefined } }, list.slice(column * perColumn, (column + 1) * perColumn))),
+    ),
+    closing ? h(Kicker, { colors, style: { textAlign: 'center', opacity: reveal(frame, (starts.at(-1) ?? 14) + 8, 12) } }, closing) : null,
+  )
+}
+
+const YearMoment: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const colors = colorsFor(item)
+  const props = item.templateProps
+  const month = textProp(props, 'month')
+  const year = textProp(props, 'year')
+  const title = textProp(props, 'title')
+  const place = textProp(props, 'place')
+  const badgeWidth = 360
+  const ringSize = (2 * EMBLEM_RING.radius * badgeWidth) / BRAND_LOGOS.emblem.width
+  const frameWidth = Math.min(width - badgeWidth + 45, 860)
+  return h(
+    AbsoluteFill,
+    null,
+    h(
+      'div',
+      { style: { position: 'absolute', left: 20, bottom: safeInsets(width, height).bottom - 30, display: 'flex', alignItems: 'center' } },
+      h(
+        RingBadge,
+        { colors, width: badgeWidth, frame, start: 0, seed: `moment-ring-${item.id}`, bolt: false },
+        h('div', { style: slam(reveal(frame, 8, 8), 1.5, { ...gradientText(colors, 18), fontSize: ringSize * Math.min(0.34, 1.1 / Math.max(3, month.length)), lineHeight: 1, letterSpacing: -2, transform: 'skewX(-8deg)' }) }, month),
+        year ? h('div', { style: { ...display, fontSize: ringSize * 0.13, letterSpacing: 6, color: colors.soft, textShadow: `0 0 14px ${colors.glow}`, opacity: reveal(frame, 12, 10) } }, year) : null,
+      ),
+      h(
+        'div',
+        { style: { marginLeft: -85 } },
+        title ? h(RuleFrame, { colors, width: frameWidth, frame, start: 2, seed: `moment-rules-${item.id}`, arcs: false, content: band => bandText(colors, band, title, reveal(frame, 6, 12)) }) : null,
+        place ? h(Kicker, { colors, style: { marginLeft: frameWidth * 0.2, transform: TILT, opacity: reveal(frame, 14, 10), textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, place) : null,
+      ),
+    ),
+  )
+}
+
+const YearChange: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
+  const colors = colorsFor(item)
+  const props = item.templateProps
+  const from = textProp(props, 'fromYear').trim()
+  const to = textProp(props, 'toYear').trim()
+  const cta = textProp(props, 'cta')
+  const change = yearChangeAt(item.duration)
+  const changed = frame >= change
+  const flash = interpolate(frame, [change - 1, change, change + 12], [0, 0.85, 0], clamp)
+  const kick = interpolate(frame, [change - 1, change, change + 9], [1, 1.12, 1], clamp)
+  // The reels strain towards the new year first, then roll and lock on the flash.
+  const roll = interpolate(frame, [change - 12, change], [0, 1], { ...clamp, easing: t => t ** 3 })
+  const offset = (index: number) => {
+    const steps = (Number(to[index]) - Number(from[index]) + 10) % 10
+    return Number.isNaN(steps) ? 0 : steps * (1 - roll)
+  }
+  const line = textProp(props, changed ? 'after' : 'before')
+  const landscape = width > height
+  return h(
+    AbsoluteFill,
+    { style: { alignItems: 'center', justifyContent: 'center', gap: landscape ? 26 : 44 } },
+    h(AbsoluteFill, { style: { background: `radial-gradient(circle at 50% 48%, ${colors.glow}, transparent 60%)`, opacity: changed ? 0.5 : 0.15 + roll * 0.35 } }),
+    changed ? h(ArcBurst, { colors, width: Math.min(width * 1.15, 1700), opacity: flicker(frame, `change-arcs-${item.id}`, change) }) : null,
+    h('div', { style: { minHeight: TYPE.lead } }, line ? h(LeadIn, { colors, frame, start: changed ? change + 2 : 4 }, line) : null),
+    h(
+      'div',
+      { style: slam(reveal(frame, 4, 8), 1.4, { transform: `${TILT} scale(${kick})` }) },
+      // Before the roll starts the old year stands as typed, also when the years differ in length.
+      h(YearReels, { colors, year: frame < change - 12 ? from : to, size: yearSize(Math.min(width - 110, 1300), to), offset: frame < change - 12 ? () => 0 : offset }),
+    ),
+    h(NeonRule, { colors, width: 620, progress: reveal(frame, change + 4, 14) }),
+    cta ? h(CtaButton, { colors, frame, start: change + 14, icon: iconOf(item, 'ctaIcon'), label: cta }) : h('div', { style: { height: 84 } }),
+    h(AbsoluteFill, { style: { background: `radial-gradient(circle, #ffffff, ${colors.soft})`, opacity: flash } }),
+  )
+}
+
 /**
  * Templates that fill the canvas themselves and therefore draw the festive
  * scenery between their own background and content.
@@ -1725,4 +1947,9 @@ export const MOTION_TEMPLATE_COMPONENTS: Record<MotionTemplateKey, React.FC<Temp
   'neon-outro': NeonOutro,
   'wait-for-it': WaitForIt,
   'wait-for-it-lower-third': WaitForItLowerThird,
+  'year-intro': YearIntro,
+  'year-stats': YearStats,
+  'year-tour': YearTour,
+  'year-moment': YearMoment,
+  'year-change': YearChange,
 }
