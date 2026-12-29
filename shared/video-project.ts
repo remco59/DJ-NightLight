@@ -139,6 +139,10 @@ export type GraphicItem = ItemBase & {
   transform: ItemTransform
   /** Gig in the agenda the content was filled from; unset = typed by hand. */
   gigId?: string
+  /** Beat its words and cuts follow, with a downbeat in project seconds; see template-beats.ts. */
+  beat?: BeatGrid
+  /** Complete from the first frame instead of building up. */
+  instant?: boolean
 }
 
 export type TimelineItem = VideoClipItem | ImageClipItem | AudioClipItem | GraphicItem
@@ -245,6 +249,8 @@ export function createGraphicItem(templateKey: MotionTemplateKey, start: number,
     entranceFrames: Math.round(fps * 0.6),
     exitFrames: Math.round(fps * 0.4),
     backdrop: template.defaultBackdrop,
+    // Blurred footage keeps the text readable whatever is behind it.
+    backdropStyle: 'blur',
     sound: { ...DEFAULT_ITEM_SOUND },
     transform: defaultTransform(),
   }
@@ -518,6 +524,11 @@ export const timelineItemSchema = z.discriminatedUnion('type', [
     }).optional(),
     transform: transformSchema,
     gigId: uuid.optional(),
+    beat: z.object({
+      bpm: z.number().min(MIN_BPM / 2).max(MAX_BPM * 2),
+      offset: z.number().min(0).max(60),
+    }).optional(),
+    instant: z.boolean().optional(),
     keyframes: z.object(transformKeyframes).optional(),
   }),
 ])

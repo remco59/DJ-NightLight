@@ -121,7 +121,7 @@ function beatTargets(project: VideoProject, ignoreId: string) {
 
 /** Where a graphic's template sounds hit, relative to its start. */
 function soundCues(item: TimelineItem) {
-  return item.type === 'graphic' ? graphicSoundCues(item) : []
+  return item.type === 'graphic' ? graphicSoundCues(item, state.project.fps) : []
 }
 
 function snapped(frame: number, base: VideoProject, itemId: string) {
@@ -404,7 +404,7 @@ const dropTrackId = ref('')
 
 function acceptsDrop(event: DragEvent) {
   const types = event.dataTransfer?.types || []
-  return types.includes('application/x-nightlight-media') || types.includes('application/x-nightlight-template')
+  return ['media', 'template', 'preset'].some(kind => types.includes(`application/x-nightlight-${kind}`))
 }
 
 function dragOver(event: DragEvent, track: VideoTrack) {
@@ -423,6 +423,9 @@ function drop(event: DragEvent, track: VideoTrack) {
     if (asset) editor.addMedia(asset, track.id, snapped(frame, state.project, ''))
   } else if (templateKey && templateKey in MOTION_TEMPLATES) {
     editor.addTemplate(templateKey as MotionTemplateKey, track.id, snapped(frame, state.project, ''))
+  } else {
+    const presetId = event.dataTransfer?.getData('application/x-nightlight-preset')
+    if (presetId) editor.addPreset(presetId, track.id, snapped(frame, state.project, ''))
   }
 }
 

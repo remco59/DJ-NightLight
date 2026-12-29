@@ -17,6 +17,7 @@ import {
   trackAccepts,
   withProjectMedia,
   withoutProjectMedia,
+  type GraphicItem,
   type ProjectAssetMap,
   type TimelineItem,
   type TimelineItemType,
@@ -49,6 +50,9 @@ import {
 import type { VideoRenderStatus } from '~~/shared/video-generator'
 import type { MotionTemplateKey } from '~~/shared/video-templates'
 import { applyGigDefaults, type TemplateGig } from '~~/shared/template-gigs'
+import { BEAT_TEMPLATES, beatUnder, syncGraphicBeats } from '~~/shared/template-beats'
+import { itemFromPreset, presetFromItem, type TemplatePreset } from '~~/shared/template-presets'
+import { useWaveforms } from '~/composables/useWaveforms'
 
 export type EditorMediaAsset = {
   id: string
@@ -108,10 +112,13 @@ export function createVideoEditor(initial: { id: string, name: string, revision:
     renders: [] as EditorRender[],
     /** Upcoming gigs for the announce templates, soonest first. */
     gigs: [] as TemplateGig[],
+    /** Templates the user saved with their own settings, by name. */
+    presets: [] as TemplatePreset[],
     /** One-off message for the user (e.g. why an add was shortened or refused); the page shows and clears it. */
     notice: '',
   })
 
+  const { waveforms, gridFor } = useWaveforms()
   let history = createHistory<VideoProject>()
   const canUndo = ref(false)
   const canRedo = ref(false)
@@ -140,8 +147,10 @@ export function createVideoEditor(initial: { id: string, name: string, revision:
    * Replaces the project and records undo history. Repeated edits with the same
    * `coalesce` key (slider drags, typing) collapse into one undo step.
    */
-  function commit(next: VideoProject, coalesce = '') {
-    if (next === state.project) return
+  function commit(change: VideoProject, coalesce = '') {
+    if (change === state.project) return
+    // Graphics on the beat follow when the music under them moves or its grid is corrected.
+    const next = syncGraphicBeats(change, gridFor)
     const now = Date.now()
     const merge = coalesce && coalesce === lastCoalesceKey && now - lastCoalesceAt < COALESCE_MS
     if (!merge) history = recordHistory(history, snapshot())
@@ -164,6 +173,7 @@ export function createVideoEditor(initial: { id: string, name: string, revision:
   }
   function endTransient() {
     if (!transientBase) return
+    state.project = syncGraphicBeats(toRaw(state.project), gridFor)
     const changed = JSON.stringify(transientBase) !== JSON.stringify(toRaw(state.project))
     if (changed) {
       history = recordHistory(history, transientBase)
@@ -306,7 +316,47 @@ export function createVideoEditor(initial: { id: string, name: string, revision:
   }
 
   function addTemplate(key: MotionTemplateKey, trackId?: string, start = state.frame) {
-    insertItem(applyGigDefaults(createGraphicItem(key, start, state.project.fps), state.gigs), trackId)
+    insertItem(onBeat(applyGigDefaults(createGraphicItem(key, start, state.project.fps), state.gigs)), trackId)
+  }
+
+  /** The beat of the music under a graphic, or null when there is none to follow. */
+  function beatFor(item: GraphicItem) {
+    // Read so that this updates once a track has been analysed.
+    void waveforms.size
+    return BEAT_TEMPLATES.includes(item.templateKey) ? beatUnder(state.project, item, gridFor) : null
+  }
+
+  /** New templates with several hits follow the music when there is a beat under them. */
+  function onBeat(item: GraphicItem) {
+    const beat = beatFor(item)
+    if (beat) item.beat = beat
+    return item
+  }
+
+  async function refreshPresets() {
+    try {
+      state.presets = (await $fetch<{ presets: TemplatePreset[] }>('/api/admin/video-projects/presets')).presets
+    } catch {
+      // The built-in templates work without them.
+    }
+  }
+
+  async function savePreset(item: GraphicItem, name: string) {
+    const settings = presetFromItem(JSON.parse(JSON.stringify(item)) as GraphicItem, state.project.fps)
+    const { preset } = await $fetch<{ preset: TemplatePreset }>('/api/admin/video-projects/presets', { method: 'POST', body: { name, settings } })
+    state.presets = [...state.presets, preset].sort((a, b) => a.name.localeCompare(b.name, 'nl'))
+  }
+
+  async function deletePreset(id: string) {
+    await $fetch(`/api/admin/video-projects/presets/${id}`, { method: 'DELETE' })
+    state.presets = state.presets.filter(preset => preset.id !== id)
+  }
+
+  function addPreset(id: string, trackId?: string, start = state.frame) {
+    const preset = state.presets.find(entry => entry.id === id)
+    if (!preset) return
+    const settings = JSON.parse(JSON.stringify(preset.settings)) as TemplatePreset['settings']
+    insertItem(onBeat(itemFromPreset(settings, start, state.project.fps, state.gigs, assetId => mediaById.value.has(assetId))), trackId)
   }
 
   function move(itemId: string, start: number, trackId?: string) {
@@ -479,6 +529,11 @@ export function createVideoEditor(initial: { id: string, name: string, revision:
     removeFromProject,
     addMedia,
     addTemplate,
+    beatFor,
+    refreshPresets,
+    savePreset,
+    deletePreset,
+    addPreset,
     move,
     trim,
     slip,

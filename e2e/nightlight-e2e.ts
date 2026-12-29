@@ -525,6 +525,22 @@ async function main() {
   })
   assert.equal(invalid.status, 422)
 
+  // A template with the user's own settings can be saved and reused in another project.
+  const { id: _id, start: _start, gigId: _gigId, ...presetSettings } = reopenedGraphic
+  type PresetRow = { id: string, name: string, settings: Record<string, unknown> }
+  const { preset } = await json<{ preset: PresetRow }>(
+    await request('/api/admin/video-projects/presets', { method: 'POST', body: { name: `E2E preset ${marker}`, settings: { ...presetSettings, fps: 30 } } }),
+    201,
+  )
+  assert.equal((preset.settings.templateProps as Record<string, string>).headline, 'E2E WEEKEND')
+  assert.equal((await request('/api/admin/video-projects/presets', { method: 'POST', body: { name: 'Ongeldig', settings: { fps: 30, type: 'audio' } } })).status, 422)
+  const { presets } = await json<{ presets: PresetRow[] }>(await request('/api/admin/video-projects/presets'))
+  assert.ok(presets.some(entry => entry.id === preset.id))
+  await ok(await request(`/api/admin/video-projects/presets/${preset.id}`, { method: 'DELETE' }))
+  const { presets: left } = await json<{ presets: PresetRow[] }>(await request('/api/admin/video-projects/presets'))
+  assert.ok(!left.some(entry => entry.id === preset.id))
+  await json<{ reviews: unknown[] }>(await request('/api/admin/video-projects/reviews'))
+
   const clipInUse = await request(`/api/admin/media/${clip.asset.id}`, { method: 'DELETE' })
   assert.equal(clipInUse.status, 409, 'Media used by a video project must not be deleted')
 

@@ -71,6 +71,14 @@ export const TRANSITIONS = {
     description: 'Een witte flits op de snede.',
     defaultSeconds: 0.25,
   },
+  'bolt': {
+    label: 'Bliksem',
+    group: 'fade',
+    mode: 'through',
+    icon: 'lucide:zap',
+    description: 'De bliksem van het logo slaat in; de flits verbergt de snede.',
+    defaultSeconds: 0.35,
+  },
   'blur': {
     label: 'Blur',
     group: 'fade',

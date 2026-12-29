@@ -6,7 +6,7 @@ import {
   TEMPLATE_SOUND_KEYS,
   boltTransitionMid,
   graphicSoundCues,
-  hypeTitleLineFrames,
+  hypeTitleHits,
   soundFrames,
   soundPlacement,
   templateHasSound,
@@ -21,8 +21,8 @@ function graphic(key: MotionTemplateKey, change: Partial<GraphicItem> = {}): Gra
   return { ...createGraphicItem(key, 0, 30), ...change }
 }
 
-function frames(item: GraphicItem) {
-  return graphicSoundCues(item).map(cue => [cue.sound, cue.frame])
+function frames(item: GraphicItem, fps = 30) {
+  return graphicSoundCues(item, fps).map(cue => [cue.sound, cue.frame])
 }
 
 describe('template sound files', () => {
@@ -66,19 +66,23 @@ describe('template sound files', () => {
 describe('graphic sound cues', () => {
   it('turns sound on for new graphics only', () => {
     expect(createGraphicItem('logo-sting', 0, 30).sound).toEqual(DEFAULT_ITEM_SOUND)
-    expect(graphicSoundCues(graphic('logo-sting', { sound: undefined }))).toEqual([])
-    expect(graphicSoundCues(graphic('logo-sting', { sound: { enabled: false, volume: 1 } }))).toEqual([])
-    expect(graphicSoundCues(graphic('logo-sting', { sound: { enabled: true, volume: 0 } }))).toEqual([])
+    expect(graphicSoundCues(graphic('logo-sting', { sound: undefined }), 30)).toEqual([])
+    expect(graphicSoundCues(graphic('logo-sting', { sound: { enabled: false, volume: 1 } }), 30)).toEqual([])
+    expect(graphicSoundCues(graphic('logo-sting', { sound: { enabled: true, volume: 0 } }), 30)).toEqual([])
   })
 
-  it('lands on the template hits in template frames, whatever the fps', () => {
-    // Template animations use fixed frame numbers, so the cues do too.
+  it('lands on the template hits at the same moment, whatever the fps', () => {
+    // Template animations run on a 30 fps clock; 26 frames there are 52 at 60 fps and 21 at 24 fps.
     expect(frames(graphic('neon-logo-reveal'))).toEqual([['impact', 26], ['zap', 27]])
-    expect(frames({ ...createGraphicItem('neon-logo-reveal', 0, 60) })).toEqual([['impact', 26], ['zap', 27]])
+    expect(frames(createGraphicItem('neon-logo-reveal', 0, 60), 60)).toEqual([['impact', 52], ['zap', 54]])
+    expect(frames(createGraphicItem('neon-logo-reveal', 0, 24), 24)).toEqual([['impact', 21], ['zap', 22]])
+    // Entrance and exit lengths are project frames already.
+    const whip = { ...createGraphicItem('lower-third', 0, 60), entrance: 'whip', exit: 'whip', templateProps: { look: 'neon', logo: 'show' } } as const
+    expect(frames(whip, 60)).toEqual([['whoosh', 0], ['zap', 28], ['swoosh', whip.duration - whip.exitFrames]])
   })
 
   it('adds entrance and exit sounds for whip, zoom and glitch', () => {
-    const item = graphic('lower-third', { duration: 120, entrance: 'whip', exit: 'whip', exitFrames: 12 })
+    const item = graphic('lower-third', { duration: 120, entrance: 'whip', exit: 'whip', exitFrames: 12, templateProps: { title: 'NAAM' } })
     const bolt = ['zap', 14]
     expect(frames(item)).toEqual([['whoosh', 0], bolt, ['swoosh', 108]])
     expect(frames({ ...item, entrance: 'glitch', exit: 'fade' })).toEqual([['glitch', 0], bolt])
@@ -129,9 +133,9 @@ describe('graphic sound cues', () => {
 
   it('punches every Hype Title line', () => {
     const item = graphic('hype-title', { duration: 90, templateProps: { lines: ['A', 'B', '', 'C'] } })
-    const lineFrames = hypeTitleLineFrames(90, 3)
+    const lineFrames = hypeTitleHits(90, { lines: ['A', 'B', 'C'] }).frames
     expect(lineFrames).toEqual([0, 18, 36])
-    expect(graphicSoundCues(item).filter(cue => cue.sound === 'punch').map(cue => cue.frame)).toEqual(lineFrames)
+    expect(graphicSoundCues(item, 30).filter(cue => cue.sound === 'punch').map(cue => cue.frame)).toEqual(lineFrames)
   })
 
   it('hits every Clip Recap cut after the first shot', () => {
@@ -144,7 +148,7 @@ describe('graphic sound cues', () => {
 
   it('drops cues past a shortened item and scales by the item volume', () => {
     expect(frames(graphic('neon-logo-reveal', { duration: 27 }))).toEqual([['impact', 26]])
-    const [impact, zap] = graphicSoundCues(graphic('neon-logo-reveal', { sound: { enabled: true, volume: 0.5 } }))
+    const [impact, zap] = graphicSoundCues(graphic('neon-logo-reveal', { sound: { enabled: true, volume: 0.5 } }), 30)
     expect(impact!.volume).toBe(0.5)
     expect(zap!.volume).toBeCloseTo(0.35)
   })

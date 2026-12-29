@@ -105,6 +105,12 @@ export type TemplateField = {
   columns?: TemplateColumn[]
   /** Choices of a `select` field: stored value → label. */
   options?: Record<string, string>
+  /** What items saved before this `select` existed show; unset = the template default. */
+  unset?: string
+  /** Only offered while another `select` field has one of these values. */
+  showWhen?: { key: string, values: string[] }
+  /** For `assets`: the list prop that holds each clip's start point in seconds. */
+  startsKey?: string
 }
 
 /** Upcoming Gigs rows: "date | title | place | day | time"; day and time are optional. */
@@ -137,6 +143,8 @@ export type MotionTemplateDefinition = {
   label: string
   description: string
   category: 'Aankondigen' | 'Titels' | 'Merk' | 'Terugblik' | 'Jaaroverzicht'
+  /** Now a choice inside another template: saved items keep working, new ones are not offered. */
+  replacedBy?: MotionTemplateKey
   defaultDurationSeconds: number
   defaultAccent: MotionAccent
   defaultEntrance: EntranceAnimation
@@ -151,12 +159,17 @@ const text = (key: string, label: string, maxLength = 120, placeholder?: string)
 /** A Lucide icon the user can swap, or hide with an empty value. */
 const icon = (key: string, label: string): TemplateField => ({ key, label, kind: 'icon' })
 /** A fixed set of choices. Number-like keys are listed in ascending order. */
-const select = (key: string, label: string, options: Record<string, string>): TemplateField => ({ key, label, kind: 'select', options })
+const select = (key: string, label: string, options: Record<string, string>, unset?: string): TemplateField => ({ key, label, kind: 'select', options, unset })
+/** A field that only applies to some choices of another field. */
+const when = (key: string, values: string[], field: TemplateField): TemplateField => ({ ...field, showWhen: { key, values } })
 
-/** Choices shared by both Wait For It layouts. */
-const WAIT_FIELDS: TemplateField[] = [
+/** The neon look tilts and crackles; the calm one stands straight and still, so big moments stand out more. */
+const LOOK_FIELD = select('look', 'Uitstraling', { neon: 'Neon', calm: 'Rustig' }, 'neon')
+
+/** Fields shared by both Wait For It layouts; the lower third can also show just the number. */
+const waitFields = (clocks: Record<string, string> = {}): TemplateField[] => [
   text('title', 'Tekst', 30),
-  select('clock', 'Klok', { clock: 'Wijzerklok', stopwatch: 'Stopwatch', countdown: 'Aftellen (3-2-1)' }),
+  select('clock', 'Klok', { ...clocks, countdown: 'Aftellen in de ring (3-2-1)', clock: 'Wijzerklok', stopwatch: 'Stopwatch' }, 'clock'),
   select('ticks', 'Aantal tikken', { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 8: '8', 10: '10' }),
   select('ending', 'Einde', { flash: 'Flits op de drop', cut: 'Harde cut' }),
 ]
@@ -165,7 +178,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   'gig-announcement': {
     key: 'gig-announcement',
     label: 'Gig Announcement',
-    description: 'Logo bovenaan, de datum als held tussen de neonlijnen van het logo, met tijd, locatie en een knop eronder.',
+    description: 'Logo bovenaan, de datum groot tussen de neonlijnen of in de ring van het logo, met tijd, locatie, een eventuele B2B en een knop.',
     category: 'Aankondigen',
     defaultDurationSeconds: 6,
     defaultAccent: 'ultraviolet',
@@ -173,9 +186,11 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultExit: 'fade',
     defaultBackdrop: 0.45,
     fields: [
+      select('layout', 'Layout', { banner: 'Datum tussen neonlijnen', poster: 'Datum in de ring' }, 'banner'),
       text('headline', 'Kop', 60),
       text('venue', 'Locatie', 60),
       text('date', 'Datum', 40),
+      text('guest', 'Met / B2B', 40, 'B2B OPTIMIST'),
       text('time', 'Tijd', 40),
       icon('timeIcon', 'Icoon tijd'),
       text('location', 'Plaats', 60),
@@ -184,9 +199,11 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
       icon('ctaIcon', 'Icoon CTA'),
     ],
     defaults: {
+      layout: 'banner',
       headline: 'DIT WEEKEND',
       venue: 'CLUB NOVA',
       date: 'ZAT 26 APR',
+      guest: '',
       time: '22:00 - 04:00',
       timeIcon: 'clock',
       location: 'Amsterdam',
@@ -215,7 +232,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   'review': {
     key: 'review',
     label: 'Review',
-    description: 'Klantreview met sterren, quote en bron in de elektrische NightLight-stijl.',
+    description: 'Klantreview met sterren, quote en bron. Kies er een uit je ontvangen reviews en licht de kernwoorden uit.',
     category: 'Terugblik',
     defaultDurationSeconds: 5.5,
     defaultAccent: 'ultraviolet',
@@ -225,12 +242,16 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     fields: [
       text('rating', 'Sterren', 10),
       { key: 'quote', label: 'Review', kind: 'textarea', maxLength: 220, placeholder: 'Wat zei de klant?' },
+      text('highlight', 'Uitlichten', 60, 'geen moment leeg'),
       text('source', 'Bron', 80, 'Bruiloft · Groningen'),
+      LOOK_FIELD,
     ],
     defaults: {
       rating: '★★★★★',
       quote: 'Dansvloer heeft letterlijk geen moment leeg gestaan.',
+      highlight: 'geen moment leeg',
       source: 'Bruiloft · Groningen',
+      look: 'calm',
     },
   },
   'upcoming-gigs': {
@@ -247,6 +268,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
       text('headline', 'Kop', 40),
       text('kicker', 'Bovenregel', 40),
       { key: 'gigs', label: 'Gigs', kind: 'list', maxItems: 6, maxLength: 160, columns: GIG_ROW_COLUMNS },
+      select('highlight', 'Eerste gig', { yes: 'Uitlichten', no: 'Gelijk aan de rest' }, 'no'),
       icon('dateIcon', 'Icoon datum'),
       icon('timeIcon', 'Icoon tijd'),
       icon('placeIcon', 'Icoon plaats'),
@@ -261,6 +283,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
         '17 DEC | Tjas & Skeuvel | Collabo | DO | 21:00',
         '27 DEC | ’T Portiertje | Uitgeest | ZO | 16:00',
       ],
+      highlight: 'yes',
       dateIcon: 'calendar',
       timeIcon: 'clock',
       placeIcon: 'map-pin',
@@ -271,7 +294,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   'logo-sting': {
     key: 'logo-sting',
     label: 'DJ NightLight Logo Sting',
-    description: 'Snelle opbouw van het echte woordmerk met bliksemflits en golfvorm, voor intro’s en outro’s.',
+    description: 'Je logo bouwt zich snel op met een bliksemflits: het woordmerk met golfvorm, of het ronde embleem. Voor intro’s en outro’s.',
     category: 'Merk',
     defaultDurationSeconds: 2.5,
     defaultAccent: 'ultraviolet',
@@ -279,15 +302,16 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultExit: 'fade',
     defaultBackdrop: 0.4,
     fields: [
-      text('title', 'Bovenregel', 40),
+      select('logo', 'Logo', { wordmark: 'Woordmerk', emblem: 'Rond embleem' }, 'wordmark'),
+      when('logo', ['wordmark'], text('title', 'Bovenregel', 40)),
       text('tagline', 'Tagline', 60),
     ],
-    defaults: { title: 'DJ', tagline: 'MAKEN · DRAAIEN · DELEN' },
+    defaults: { logo: 'wordmark', title: 'DJ', tagline: 'MAKEN · DRAAIEN · DELEN' },
   },
   'lower-third': {
     key: 'lower-third',
     label: 'Lower Third',
-    description: 'Het logo-embleem met een naam tussen de neonlijnen en een rol eronder.',
+    description: 'Een naam groot tussen de neonlijnen met een rol eronder, met of zonder logo. Ook in een rustige versie.',
     category: 'Titels',
     defaultDurationSeconds: 4,
     defaultAccent: 'ultraviolet',
@@ -297,13 +321,15 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     fields: [
       text('title', 'Titel', 50),
       text('subtitle', 'Ondertitel', 70),
+      LOOK_FIELD,
+      select('logo', 'Logo', { hide: 'Zonder logo', show: 'Met logo' }, 'show'),
     ],
-    defaults: { title: 'DJ NIGHTLIGHT', subtitle: 'Live in Club Nova' },
+    defaults: { title: 'DJ NIGHTLIGHT', subtitle: 'Live in Club Nova', look: 'neon', logo: 'hide' },
   },
   'hype-title': {
     key: 'hype-title',
     label: 'Hype Title',
-    description: 'Grote, krachtige woorden die op de beat binnenkomen, met de bogen van het logo.',
+    description: 'Grote woorden die op de beat binnenkomen: gestapeld, één woord tegelijk of als banner tussen neonlijnen.',
     category: 'Titels',
     defaultDurationSeconds: 3,
     defaultAccent: 'ultraviolet',
@@ -311,14 +337,15 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultExit: 'zoom-out',
     defaultBackdrop: 0.35,
     fields: [
+      select('mode', 'Stijl', { stack: 'Gestapeld', single: 'Eén woord tegelijk', banner: 'Banner met neonlijnen' }, 'stack'),
       { key: 'lines', label: 'Regels (één per rij)', kind: 'list', maxItems: 4, maxLength: 30, placeholder: 'HARDER' },
     ],
-    defaults: { lines: ['GOEIE MUZIEK', 'HARDER', 'SAMEN'] },
+    defaults: { mode: 'stack', lines: ['GOEIE MUZIEK', 'HARDER', 'SAMEN'] },
   },
   'photo-drop': {
     key: 'photo-drop',
     label: 'Photo Drop',
-    description: 'Polaroid die invalt, oplicht met een elektrische rand en een bijschrift draagt.',
+    description: 'Polaroids die één voor één op een stapel vallen, met een elektrische rand en een bijschrift.',
     category: 'Terugblik',
     defaultDurationSeconds: 3,
     defaultAccent: 'ultraviolet',
@@ -327,9 +354,10 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultBackdrop: 0.35,
     fields: [
       { key: 'photo', label: 'Foto', kind: 'asset' },
+      { key: 'photos', label: 'Meer foto’s voor de stapel', kind: 'assets', maxItems: 4 },
       text('caption', 'Bijschrift', 60),
     ],
-    defaults: { photo: '', caption: 'MUZIEK · MENSEN · BETERE DAGEN' },
+    defaults: { photo: '', photos: [], caption: 'MUZIEK · MENSEN · BETERE DAGEN' },
   },
   'clip-recap': {
     key: 'clip-recap',
@@ -343,12 +371,13 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultBackdrop: 0,
     fields: [
       text('title', 'Titel', 50),
-      { key: 'media', label: 'Media (3–5)', kind: 'assets', maxItems: 5 },
+      { key: 'media', label: 'Media (3–5)', kind: 'assets', maxItems: 5, startsKey: 'mediaStarts' },
     ],
-    defaults: { title: 'GISTERAVOND', media: [] },
+    defaults: { title: 'GISTERAVOND', media: [], mediaStarts: [] },
   },
   'neon-logo-reveal': {
     key: 'neon-logo-reveal',
+    replacedBy: 'logo-sting',
     label: 'Neon Logo Reveal',
     description: 'Je echte logo bouwt zich op: de ring tekent zich, letters knallen erin, de bliksem slaat in, bogen knetteren.',
     category: 'Merk',
@@ -364,6 +393,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   },
   'lightning-banner': {
     key: 'lightning-banner',
+    replacedBy: 'hype-title',
     label: 'Lightning Banner',
     description: 'Je titel tussen de neonlijnen van het logo, met de bliksem en bogen.',
     category: 'Titels',
@@ -380,6 +410,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   },
   'electric-gig-poster': {
     key: 'electric-gig-poster',
+    replacedBy: 'gig-announcement',
     label: 'Electric Gig Poster',
     description: 'Logo bovenaan, de datum als held in de ring van het logo, met kop, locatie, tijd en een knop.',
     category: 'Aankondigen',
@@ -414,7 +445,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   'now-playing': {
     key: 'now-playing',
     label: 'Now Playing',
-    description: 'Track-ID tussen de neonlijnen van het logo, met de bliksem en live EQ-balken.',
+    description: 'Track-ID met de titel groot tussen de neonlijnen, de artiest eronder, live EQ-balken en eventueel de hoesfoto.',
     category: 'Titels',
     defaultDurationSeconds: 5,
     defaultAccent: 'ultraviolet',
@@ -423,10 +454,12 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultBackdrop: 0,
     fields: [
       text('label', 'Label', 24),
-      text('artist', 'Artiest', 40),
       text('track', 'Track', 60),
+      text('artist', 'Artiest', 40),
+      select('hero', 'Groot in beeld', { track: 'Track', artist: 'Artiest' }, 'artist'),
+      { key: 'cover', label: 'Hoesfoto (optioneel)', kind: 'asset' },
     ],
-    defaults: { label: 'NU TE HOREN', artist: 'DJ NIGHTLIGHT', track: 'Midnight Voltage (Extended Mix)' },
+    defaults: { label: 'NU TE HOREN', track: 'Midnight Voltage (Extended Mix)', artist: 'DJ NIGHTLIGHT', hero: 'track', cover: '' },
   },
   'bolt-transition': {
     key: 'bolt-transition',
@@ -446,7 +479,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   'neon-outro': {
     key: 'neon-outro',
     label: 'Neon Outro',
-    description: 'Eindkaart met het echte logo, een kop tussen de lijnen, je handle en website.',
+    description: 'Eindkaart met het echte logo. Kies wat de kijker moet doen: je volgende gig zien, boeken of volgen.',
     category: 'Merk',
     defaultDurationSeconds: 4,
     defaultAccent: 'ultraviolet',
@@ -454,14 +487,24 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultExit: 'fade',
     defaultBackdrop: 0.5,
     fields: [
+      select('variant', 'Doel', { headline: 'Alleen een kop', gig: 'Volgende gig', book: 'Boeken', follow: 'Volgen' }, 'headline'),
       text('headline', 'Kop', 24),
+      when('variant', ['gig'], text('gigDate', 'Datum', 24)),
+      when('variant', ['gig'], text('gigPlace', 'Locatie', 60)),
+      when('variant', ['book'], text('bookCta', 'Knop', 30)),
+      when('variant', ['follow'], text('followCta', 'Knop', 30)),
       text('handle', 'Handle', 40),
       icon('handleIcon', 'Icoon handle'),
       text('website', 'Website', 50),
       icon('websiteIcon', 'Icoon website'),
     ],
     defaults: {
+      variant: 'headline',
       headline: 'ALTIJD FEEST!',
+      gigDate: 'ZAT 26 APR',
+      gigPlace: 'CLUB NOVA · AMSTERDAM',
+      bookCta: 'BOEK JE FEEST',
+      followCta: 'VOLG MIJ',
       handle: 'dj_nightlight',
       handleIcon: 'instagram',
       website: 'DJNIGHTLIGHT.NL',
@@ -471,7 +514,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   'wait-for-it': {
     key: 'wait-for-it',
     label: 'Wait For It',
-    description: 'Een klok in de ring van het logo tikt af naar de drop, met je tekst eronder. De flits aan het eind verbergt je overgang.',
+    description: 'Telt in de ring van het logo af naar de drop, met cijfers of een klok en je tekst eronder. De flits aan het eind verbergt je overgang.',
     category: 'Titels',
     defaultDurationSeconds: 3,
     defaultAccent: 'ultraviolet',
@@ -479,23 +522,23 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     defaultExit: 'none',
     defaultBackdrop: 0.45,
     fields: [
-      ...WAIT_FIELDS,
+      ...waitFields(),
       text('dropWord', 'Dropwoord (bij flits)', 14, 'NU!'),
     ],
-    defaults: { title: 'WAIT FOR IT...', clock: 'clock', ticks: '3', ending: 'flash', dropWord: '' },
+    defaults: { title: 'WAIT FOR IT...', clock: 'countdown', ticks: '3', ending: 'flash', dropWord: '' },
   },
   'wait-for-it-lower-third': {
     key: 'wait-for-it-lower-third',
     label: 'Wait For It Lower Third',
-    description: 'De aftikkende klok klein onderin beeld, met de tekst ernaast tussen de neonlijnen. Je clip blijft zichtbaar tot de drop.',
+    description: 'Een groot aftellend cijfer onderin beeld, met de tekst ernaast tussen de neonlijnen. Je clip blijft zichtbaar tot de drop.',
     category: 'Titels',
     defaultDurationSeconds: 3,
     defaultAccent: 'ultraviolet',
     defaultEntrance: 'whip',
     defaultExit: 'none',
     defaultBackdrop: 0,
-    fields: WAIT_FIELDS,
-    defaults: { title: 'WAIT FOR IT...', clock: 'clock', ticks: '3', ending: 'cut' },
+    fields: waitFields({ number: 'Groot cijfer (3-2-1)' }),
+    defaults: { title: 'WAIT FOR IT...', clock: 'number', ticks: '3', ending: 'cut' },
   },
   'year-intro': {
     key: 'year-intro',
@@ -600,6 +643,14 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   },
 }
 
+/** The templates offered for new graphics. */
+export const OFFERED_TEMPLATES = Object.values(MOTION_TEMPLATES).filter(template => !template.replacedBy)
+
+/** Whether a field applies to the choices made in the other fields. */
+export function fieldApplies(templateKey: MotionTemplateKey, props: TemplateProps, field: TemplateField) {
+  return !field.showWhen || field.showWhen.values.includes(selectProp(templateKey, props, field.showWhen.key))
+}
+
 export function motionTemplate(key: string): MotionTemplateDefinition | null {
   return (MOTION_TEMPLATES as Record<string, MotionTemplateDefinition>)[key] || null
 }
@@ -618,10 +669,15 @@ export function iconProp(templateKey: MotionTemplateKey, props: TemplateProps, k
   return isLucideIcon(value) ? value : null
 }
 
-/** The chosen option of a `select` field; anything unknown falls back to the template default. */
+/**
+ * The chosen option of a `select` field. An item saved before the field existed
+ * keeps the look it had (`unset`); anything unknown falls back to the template default.
+ */
 export function selectProp(templateKey: MotionTemplateKey, props: TemplateProps, key: string) {
   const template = MOTION_TEMPLATES[templateKey]
-  const options = template.fields.find(field => field.key === key)?.options ?? {}
+  const field = template.fields.find(entry => entry.key === key)
+  const options = field?.options ?? {}
+  if (props[key] === undefined && field?.unset !== undefined) return field.unset
   const value = textProp(props, key)
   return Object.hasOwn(options, value) ? value : textProp(template.defaults, key)
 }
@@ -680,4 +736,39 @@ export function countUp(value: string, progress: number) {
   const counted = String(Math.floor(Number(match[0].replaceAll('.', '')) * Math.max(0, progress)))
   const shown = match[0].includes('.') ? counted.replace(/\B(?=(\d{3})+$)/g, '.') : counted
   return value.slice(0, match.index) + shown + value.slice(match.index + match[0].length)
+}
+
+/** "ZAT 26 APR" → its parts, for the date in the ring; null when it holds no day number. */
+export function splitDate(date: string) {
+  const match = /^(.*?)\s*\b(\d{1,2})\b[\s.\-/]*(\S.*)$/.exec(date.trim())
+  return match ? { weekday: match[1]!.trim(), day: match[2]!, month: match[3]!.trim() } : null
+}
+
+/** "Title (Extended Mix)" → the title and what is between the brackets, so the title can be big. */
+export function splitTrack(track: string) {
+  const match = /^(.+?)\s*[([]([^)\]]+)[)\]]\s*$/.exec(track.trim())
+  return match ? { title: match[1]!, version: match[2]!.trim() } : { title: track.trim(), version: '' }
+}
+
+/** Cuts a quote into parts, marking the words to highlight (comma-separated, ignoring case). */
+export function highlightParts(quote: string, highlight: string) {
+  const phrases = highlight.split(',').map(phrase => phrase.trim()).filter(Boolean)
+  if (!phrases.length) return [{ text: quote, marked: false }]
+  const pattern = phrases.sort((a, b) => b.length - a.length).map(phrase => phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  return quote.split(new RegExp(`(${pattern})`, 'giu')).map((part, index) => ({ text: part, marked: index % 2 === 1 })).filter(part => part.text)
+}
+
+/** Seconds a viewer needs for a quote: the build-up plus an easy reading pace. */
+export function readingSeconds(quote: string) {
+  const words = quote.split(/\s+/).filter(Boolean).length
+  return Math.min(14, Math.max(4, Math.round((1.8 + words * 0.36) * 2) / 2))
+}
+
+/** Shortens a review to what fits the quote field, preferably after a whole sentence. */
+export function clipQuote(comment: string, max = 220) {
+  const quote = comment.replace(/\s+/g, ' ').trim()
+  if (quote.length <= max) return quote
+  const sentence = /^.*[.!?](?=\s)/.exec(quote.slice(0, max + 1))?.[0]
+  if (sentence && sentence.length > max / 3) return sentence
+  return `${quote.slice(0, max - 1).replace(/\s+\S*$/, '')}…`
 }

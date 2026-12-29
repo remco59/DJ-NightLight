@@ -52,8 +52,11 @@ async function main() {
     const project = createVideoProject('9:16')
     const graphics = project.tracks.find(track => track.kind === 'graphics')!
     const item = createGraphicItem(key, 0, project.fps)
-    const media = MOTION_TEMPLATES[key].fields.find(field => field.kind === 'asset' || field.kind === 'assets')
-    if (media) item.templateProps[media.key] = media.kind === 'assets' ? sampleIds.slice(0, 4) : sampleIds[0]!
+    // Optional media (the cover of Now Playing) stays empty, as in a new template.
+    for (const field of MOTION_TEMPLATES[key].fields) {
+      if (field.kind === 'assets') item.templateProps[field.key] = sampleIds.slice(1, 4)
+      if (field.kind === 'asset' && field.key !== 'cover') item.templateProps[field.key] = sampleIds[0]!
+    }
     graphics.items = [item]
     project.background = '#150c24'
     // Settled state: past the entrance, before the exit.
@@ -62,7 +65,8 @@ async function main() {
       Math.max(item.entranceFrames + 10, Math.round(item.duration * 0.6)),
     )
     // The Bolt Transition flashes white at its midpoint; show the bolt as it strikes instead.
-    const frame = key === 'bolt-transition' ? boltTransitionMid(item.duration) + 5 : settled
+    // Photo Drop flashes on every landing; wait until the last photo has settled.
+    const frame = key === 'bolt-transition' ? boltTransitionMid(item.duration) + 5 : key === 'photo-drop' ? 74 : settled
     const inputProps = { project, assets }
     const composition = await selectComposition({ serveUrl, id: 'NightLightProject', inputProps, ...browser })
     const png = resolve(OUTPUT_DIR, `${key}.png`)

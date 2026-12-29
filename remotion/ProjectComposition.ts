@@ -15,10 +15,12 @@ import type {
 import { graphicBackdrop, itemEnd, mediaFit } from '../shared/video-project'
 import { mediaBoxSize } from '../shared/video-canvas'
 import { isAnimated, itemOpacityAt, itemTransformAt, itemVolumeAt } from '../shared/video-keyframes'
-import { animationState, animationStyle } from './animation'
+import { animationState, animationStyle, backdropFade } from './animation'
 import { MediaFill, cropClipPath } from './media'
 import { MOTION_ACCENTS } from '../shared/video-templates'
 import { graphicSoundCues, isWaitForIt, soundPlacement, TEMPLATE_SOUNDS, waitForItTiming } from '../shared/template-sounds'
+import { itemBeats } from '../shared/template-beats'
+import { instantLead, templateDuration, toTemplateFrames } from '../shared/template-time'
 import { festiveTheme } from '../shared/festive-art'
 import { FestiveScenery } from './festive'
 import { MOTION_TEMPLATE_COMPONENTS, OWN_SCENERY } from './motion-templates'
@@ -119,6 +121,7 @@ function backdropStyle(item: GraphicItem, strength: number, fade: number): React
  * scenery fades out over the tail.
  */
 function dressing(item: GraphicItem, frame: number) {
+  // Both on the template clock.
   if (!isWaitForIt(item.templateKey)) return { backdrop: 1, scenery: 1 }
   const { drop } = waitForItTiming(item.templateKey, item.duration, item.templateProps)
   if (frame < drop) return { backdrop: 1, scenery: 1 }
@@ -137,29 +140,43 @@ const GraphicItemView: React.FC<{
   const virtualHeight = height / unit
   const Template = MOTION_TEMPLATE_COMPONENTS[item.templateKey]
   if (!Template) return null
+  // A graphic that is there at once skips its own build-up, its entrance and the fade of its backdrop.
+  const lead = instantLead(item)
+  const entrance = lead ? 'none' : item.entrance
   const state = animationState({
     frame,
     duration: item.duration,
-    entrance: item.entrance,
+    entrance,
     exit: item.exit,
     entranceFrames: item.entranceFrames,
     exitFrames: item.exitFrames,
   })
   const animation = animationStyle(state)
+  const backdrop = backdropFade({
+    frame,
+    duration: item.duration,
+    entranceFrames: entrance === 'none' ? 0 : item.entranceFrames,
+    exit: item.exit,
+    exitFrames: item.exitFrames,
+    minimum: lead ? 0 : Math.round(fps / 3),
+  })
   // Full-frame treatment of the footage underneath; it ignores the item's
   // transform and fades with the entrance/exit so the cut-in stays smooth.
-  const left = dressing(item, frame)
+  // The template runs on its own 30 fps clock, so its build lasts as long at every frame rate.
+  const templateItem = { ...item, duration: templateDuration(item.duration, fps) + lead }
+  const templateFrame = toTemplateFrames(frame, fps) + lead
+  const left = dressing(templateItem, templateFrame)
   const strength = graphicBackdrop(item) * left.backdrop
   const opacity = itemOpacityAt(item, frame)
   const fade = opacity * state.opacity
   // Snow and fireworks fill the frame like the backdrop, wherever the graphic is moved.
   const theme = festiveTheme(item.accent)
   const scenery = (layer: 'back' | 'front') =>
-    theme && fade > 0 ? h(FestiveScenery, { theme, layer, frame, width: virtualWidth, height: virtualHeight, opacity: fade * left.scenery }) : null
+    theme && fade > 0 ? h(FestiveScenery, { theme, layer, seconds: frame / fps, width: virtualWidth, height: virtualHeight, opacity: fade * left.scenery }) : null
   return h(
     AbsoluteFill,
     null,
-    strength > 0 && fade > 0 ? h(AbsoluteFill, { style: backdropStyle(item, strength, fade) }) : null,
+    strength > 0 && backdrop > 0 ? h(AbsoluteFill, { style: backdropStyle(item, strength, opacity * backdrop) }) : null,
     OWN_SCENERY.includes(item.templateKey) ? null : scenery('back'),
     h(
       AbsoluteFill,
@@ -181,12 +198,12 @@ const GraphicItemView: React.FC<{
           AbsoluteFill,
           { style: animation },
           h(Template, {
-            item,
-            frame,
-            fps,
+            item: templateItem,
+            frame: templateFrame,
             width: virtualWidth,
             height: virtualHeight,
             assets,
+            beats: itemBeats(item, fps),
           }),
         ),
       ),
@@ -224,7 +241,7 @@ const AudioItemView: React.FC<{
  * simultaneously mounted audio tags in the Player low.
  */
 function graphicSounds(item: GraphicItem, fps: number) {
-  return graphicSoundCues(item).map((cue, index) => {
+  return graphicSoundCues(item, fps).map((cue, index) => {
     // A cue's frame is where its sound hits; the sound itself may start earlier.
     const placement = soundPlacement(cue.sound, item.start + cue.frame, fps)
     return h(

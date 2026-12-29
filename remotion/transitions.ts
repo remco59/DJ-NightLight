@@ -1,6 +1,6 @@
 import type React from 'react'
 import { createElement as h } from 'react'
-import { AbsoluteFill, Freeze, random, useCurrentFrame, useVideoConfig } from 'remotion'
+import { AbsoluteFill, Freeze, Img, random, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { ImageClipItem, VideoClipItem } from '../shared/video-project'
 import { transitionAt, type ClipTransitionEdge, type TransitionHost, type TransitionKey } from '../shared/video-transitions'
 
@@ -37,6 +37,8 @@ export type TransitionLook = {
   tearSeed?: number
   /** Solid colour drawn over the clip's frame. */
   overlay?: { color: string, opacity: number }
+  /** The logo's bolt over the clip: height above its place (in frame heights) and opacity. */
+  bolt?: { rise: number, opacity: number }
 }
 
 export type TransitionLookContext = {
@@ -87,9 +89,19 @@ export const TRANSITION_LOOKS: Record<TransitionKey, TransitionLookFn> = {
     overlay: { color: '#ffffff', opacity: amount ** 1.4 },
     brightness: 1 + 0.5 * amount,
   }),
+  // The bolt falls in over the outgoing clip and glows out over the incoming one.
+  'bolt': ({ amount, edge }) => ({
+    overlay: { color: '#f3e8ff', opacity: Math.max(0, (amount - 0.55) / 0.45) ** 1.5 },
+    brightness: 1 - 0.55 * Math.min(1, amount * 1.6),
+    bolt: edge === 'out'
+      ? { rise: Math.max(0, 1 - amount * 1.15) ** 2, opacity: Math.min(1, amount * 6) }
+      : { rise: 0, opacity: Math.min(1, amount * 2) },
+  }),
+  // The zooms below push the clip's edge out of the frame as far as the blur or the
+  // colour split reaches in, so the background never shows as a dark or coloured rim.
   'blur': ({ amount, unit }) => ({
     blur: 56 * unit * amount ** 1.5,
-    scale: 1 + 0.08 * amount,
+    scale: 1 + 0.24 * amount ** 1.5,
     brightness: 1 + 0.25 * amount,
   }),
   'whoosh-left': whoosh('x', 1),
@@ -116,6 +128,7 @@ export const TRANSITION_LOOKS: Record<TransitionKey, TransitionLookFn> = {
     return {
       x: jitter,
       skewX: jitter / 14,
+      scale: 1 + 0.2 * amount,
       opacity: amount > 0.3 && noise('flicker') > 0.72 ? 0.35 : 1,
       brightness: 1 + noise('bright') * 0.5 * amount,
       hue: (noise('hue') - 0.5) * 80 * amount,
@@ -128,7 +141,7 @@ export const TRANSITION_LOOKS: Record<TransitionKey, TransitionLookFn> = {
     const eased = amount * amount
     return {
       rgbSplit: 90 * unit * eased,
-      scale: 1 + 0.12 * eased,
+      scale: 1 + 0.22 * eased,
       blurX: 10 * unit * eased,
       brightness: 1 + 0.2 * amount,
     }
@@ -255,6 +268,13 @@ export const TransitionFrame: React.FC<{
     null,
     look && needsSvgFilter(look) ? svgFilter(filterId, look) : null,
     h(AbsoluteFill, { style }, h(Freeze, { frame: item.duration - 1, active: (at: number) => at >= item.duration, children })),
+    look?.bolt
+      ? h(
+          AbsoluteFill,
+          { style: { alignItems: 'center', justifyContent: 'center', opacity: look.bolt.opacity, transform: `translateY(${num(-look.bolt.rise * height)}px)` } },
+          h(Img, { src: staticFile('brand/logo/wordmark-bolt-solo.webp'), style: { height: height * 0.8, maxWidth: 'none' } }),
+        )
+      : null,
     look?.overlay ? h(AbsoluteFill, { style: { background: look.overlay.color, opacity: look.overlay.opacity } }) : null,
   )
 }
