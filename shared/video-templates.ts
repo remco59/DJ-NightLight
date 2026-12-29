@@ -453,7 +453,7 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
   'wait-for-it': {
     key: 'wait-for-it',
     label: 'Wait For It',
-    description: 'Een klok in de ring van het logo tikt af naar de drop, met de tekst woord voor woord. De flits aan het eind verbergt je overgang.',
+    description: 'Een klok in de ring van het logo tikt af naar de drop, met je tekst eronder. De flits aan het eind verbergt je overgang.',
     category: 'Titels',
     defaultDurationSeconds: 3,
     defaultAccent: 'ultraviolet',
