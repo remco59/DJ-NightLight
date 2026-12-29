@@ -1561,15 +1561,13 @@ const ClockFace: React.FC<{
 function waitForItState(item: GraphicItem, frame: number) {
   const props = item.templateProps
   const { flash, drop, ticks } = waitForItTiming(item.templateKey as WaitForItKey, item.duration, props)
-  const words = textProp(props, 'title').split(/\s+/).filter(Boolean)
   const tick = ticks.filter(at => at <= frame).length - 1
   return {
     flash,
     drop,
     ticks,
     tick,
-    words,
-    title: words.join(' '),
+    title: textProp(props, 'title').trim(),
     kind: selectProp(item.templateKey, props, 'clock'),
     dropped: frame >= drop,
     settle: interpolate(frame - ticks[tick]!, [0, 5], [0, 1], clamp),
@@ -1598,29 +1596,22 @@ const WaitClock: React.FC<WaitPartProps & { width: number }> = ({ item, colors, 
   )
 }
 
-/** The text for a rule-frame band, its words spread over the ticks so the last one is out before the drop. */
-function waitWords(item: GraphicItem, colors: Colors, band: { width: number, height: number }, frame: number) {
-  const { words, title, ticks } = waitForItState(item, frame)
-  const wordAt = (index: number) => ticks[Math.min(ticks.length - 1, Math.floor((index * ticks.length) / words.length))]!
+/** The text for a rule-frame band: it slams in whole, right after the neon rules. */
+function waitText(item: GraphicItem, colors: Colors, band: { width: number, height: number }, frame: number) {
+  const { title } = waitForItState(item, frame)
   return h(
     'div',
-    { style: { display: 'flex', gap: '0.2em', fontSize: Math.min(band.height * 0.86, band.width / (0.7 * Math.max(4, title.length))) } },
-    words.map((word, index) =>
-      h(
-        'div',
-        {
-          key: index,
-          style: slam(reveal(frame, wordAt(index), 8), 1.5, {
-            ...gradientText(colors, Math.max(10, band.height * 0.14)),
-            lineHeight: 1,
-            letterSpacing: -2,
-            whiteSpace: 'nowrap',
-            transform: 'skewX(-8deg)',
-          }),
-        },
-        word,
-      ),
-    ),
+    {
+      style: slam(reveal(frame, 5, 10), 1.6, {
+        ...gradientText(colors, Math.max(10, band.height * 0.14)),
+        fontSize: Math.min(band.height * 0.86, band.width / (0.7 * Math.max(4, title.length))),
+        lineHeight: 1,
+        letterSpacing: -2,
+        whiteSpace: 'nowrap',
+        transform: 'skewX(-8deg)',
+      }),
+    },
+    title,
   )
 }
 
@@ -1658,7 +1649,7 @@ const WaitForIt: React.FC<TemplateRenderProps> = ({ item, frame, width, height }
                 seed: `wait-rules-${item.id}`,
                 bolt: false,
                 arcs: false,
-                content: band => waitWords(item, colors, band, frame),
+                content: band => waitText(item, colors, band, frame),
               })
             : null,
         ),
@@ -1702,7 +1693,7 @@ const WaitForItLowerThird: React.FC<TemplateRenderProps> = ({ item, frame, width
             ? h(
                 'div',
                 { style: { marginLeft: -85 } },
-                h(RuleFrame, { colors, width: frameWidth, frame, start: 4, seed: `wait-rules-${item.id}`, bolt: false, arcs: false, content: band => waitWords(item, colors, band, frame) }),
+                h(RuleFrame, { colors, width: frameWidth, frame, start: 4, seed: `wait-rules-${item.id}`, bolt: false, arcs: false, content: band => waitText(item, colors, band, frame) }),
               )
             : null,
         ),
