@@ -24,7 +24,7 @@ describe('festive accent styles', () => {
   it('can be saved on every template', () => {
     for (const accent of THEMES) {
       const project = createVideoProject('9:16')
-      project.tracks.find(track => track.kind === 'graphics')!.items = MOTION_TEMPLATE_KEYS.map((key, index) => ({ ...createGraphicItem(key, index * 300, project.fps), accent }))
+      project.tracks.find(track => track.kind === 'graphics')!.items = MOTION_TEMPLATE_KEYS.map((key, index) => ({ ...createGraphicItem(key, index * 200, project.fps), accent }))
       expect(videoProjectSchema.safeParse(project).success).toBe(true)
     }
   })

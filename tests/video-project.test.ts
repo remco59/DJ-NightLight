@@ -15,7 +15,7 @@ import {
   withoutProjectMedia,
 } from '../shared/video-project'
 import { isLucideIcon } from '../shared/lucide-icons'
-import { GIG_ROW_COLUMNS, MOTION_TEMPLATES, MOTION_TEMPLATE_KEYS, iconProp, joinListRow, parseGigRow, splitListRow } from '../shared/video-templates'
+import { countUp, GIG_ROW_COLUMNS, MOTION_TEMPLATES, MOTION_TEMPLATE_KEYS, iconProp, joinListRow, parseGigRow, splitListRow } from '../shared/video-templates'
 import { inspectTimedMedia } from '../shared/media'
 
 const assetId = '11111111-1111-4111-8111-111111111111'
@@ -168,6 +168,11 @@ describe('motion templates', () => {
       'neon-outro',
       'wait-for-it',
       'wait-for-it-lower-third',
+      'year-intro',
+      'year-stats',
+      'year-tour',
+      'year-moment',
+      'year-change',
     ])
   })
 
@@ -197,6 +202,28 @@ describe('motion templates', () => {
         expect(Object.keys(field.options!), `${template.key}.${field.key}`).toContain(template.defaults[field.key])
       }
     }
+  })
+
+  it('saves every list at its full length', () => {
+    for (const template of Object.values(MOTION_TEMPLATES)) {
+      for (const field of template.fields.filter(field => field.kind === 'list')) {
+        const item = createGraphicItem(template.key, 0, 30)
+        item.templateProps[field.key] = Array.from({ length: field.maxItems! }, () => 'x'.repeat(field.maxLength!))
+        const project = createVideoProject()
+        project.tracks[1]!.items = [item]
+        expect(() => parseVideoProject(project), `${template.key}.${field.key}`).not.toThrow()
+      }
+    }
+  })
+
+  it('counts the number in a stat up and leaves the rest alone', () => {
+    expect(countUp('24', 0)).toBe('0')
+    expect(countUp('24', 0.5)).toBe('12')
+    expect(countUp('100+', 0.5)).toBe('50+')
+    expect(countUp('1.250', 0.9)).toBe('1.125')
+    expect(countUp('1.250', 0.5)).toBe('625')
+    expect(countUp('1.250', 1)).toBe('1.250')
+    expect(countUp('∞', 0.5)).toBe('∞')
   })
 
   it('lets items swap or hide template icons', () => {

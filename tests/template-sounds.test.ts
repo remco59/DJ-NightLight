@@ -11,6 +11,8 @@ import {
   soundPlacement,
   templateHasSound,
   waitForItTiming,
+  yearChangeAt,
+  yearTourFrames,
 } from '../shared/template-sounds'
 import { createGraphicItem, createVideoProject, parseVideoProject, type GraphicItem } from '../shared/video-project'
 import { MOTION_TEMPLATES, type MotionTemplateKey } from '../shared/video-templates'
@@ -107,6 +109,16 @@ describe('graphic sound cues', () => {
       expect(ticks.at(-1)!).toBeLessThan(drop)
       expect(drop).toBeLessThanOrEqual(duration)
     }
+  })
+
+  it('follows the year recap hits', () => {
+    const silent = { entrance: 'none', exit: 'none' } as const
+    expect(frames(graphic('year-intro', silent))).toEqual([['punch', 14], ['punch', 20], ['punch', 26], ['impact', 32], ['zap', 32]])
+    expect(frames(graphic('year-intro', { ...silent, templateProps: { year: '' } }))).toEqual([])
+    expect(frames(graphic('year-stats', { ...silent, duration: 150 }))).toEqual([['zap', 12], ['punch', 14], ['punch', 34], ['punch', 54]])
+    expect(frames(graphic('year-change', { ...silent, duration: 150 }))).toEqual([['punch', 4], ['impact', yearChangeAt(150)], ['zap', yearChangeAt(150)]])
+    // A full list still leaves time to read the last gig.
+    expect(yearTourFrames(180, 16).at(-1)).toBeLessThan(180 * 0.6)
   })
 
   it('ends the Wait For It lower third in a hard cut unless a flash is chosen', () => {

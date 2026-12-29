@@ -456,7 +456,8 @@ const baseSchema = {
 }
 const templatePropValue = z.union([
   z.string().max(500),
-  z.array(z.string().max(200)).max(10),
+  // Jaar Tour has the longest list.
+  z.array(z.string().max(200)).max(16),
 ])
 
 export const timelineItemSchema = z.discriminatedUnion('type', [

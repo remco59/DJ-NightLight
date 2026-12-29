@@ -23,6 +23,11 @@ export const MOTION_TEMPLATE_KEYS = [
   'neon-outro',
   'wait-for-it',
   'wait-for-it-lower-third',
+  'year-intro',
+  'year-stats',
+  'year-tour',
+  'year-moment',
+  'year-change',
 ] as const
 export type MotionTemplateKey = typeof MOTION_TEMPLATE_KEYS[number]
 
@@ -111,6 +116,19 @@ export const GIG_ROW_COLUMNS: TemplateColumn[] = [
   { key: 'place', label: 'Plaats', slot: 2, maxLength: 50, placeholder: 'Amsterdam', wide: true },
 ]
 
+/** Jaar in Cijfers rows: "value | label"; the number in the value counts up. */
+export const STAT_ROW_COLUMNS: TemplateColumn[] = [
+  { key: 'value', label: 'Getal', slot: 0, maxLength: 8, placeholder: '24' },
+  { key: 'label', label: 'Label', slot: 1, maxLength: 24, placeholder: 'GIGS' },
+]
+
+/** Jaar Tour rows: "date | gig | place"; place is optional. */
+export const TOUR_ROW_COLUMNS: TemplateColumn[] = [
+  { key: 'date', label: 'Datum', slot: 0, maxLength: 12, placeholder: '06 DEC' },
+  { key: 'place', label: 'Plaats', slot: 2, maxLength: 30, placeholder: 'Amsterdam' },
+  { key: 'title', label: 'Gig', slot: 1, maxLength: 40, placeholder: 'Club Nova', wide: true },
+]
+
 export type TemplateFieldValue = string | string[]
 export type TemplateProps = Record<string, TemplateFieldValue>
 
@@ -118,7 +136,7 @@ export type MotionTemplateDefinition = {
   key: MotionTemplateKey
   label: string
   description: string
-  category: 'Aankondigen' | 'Titels' | 'Merk' | 'Terugblik'
+  category: 'Aankondigen' | 'Titels' | 'Merk' | 'Terugblik' | 'Jaaroverzicht'
   defaultDurationSeconds: number
   defaultAccent: MotionAccent
   defaultEntrance: EntranceAnimation
@@ -479,6 +497,107 @@ export const MOTION_TEMPLATES: Record<MotionTemplateKey, MotionTemplateDefinitio
     fields: WAIT_FIELDS,
     defaults: { title: 'WAIT FOR IT...', clock: 'clock', ticks: '3', ending: 'cut' },
   },
+  'year-intro': {
+    key: 'year-intro',
+    label: 'Jaar Intro',
+    description: 'Opening van je jaaroverzicht: de cijfers van het jaar rollen als een teller en klappen één voor één vast.',
+    category: 'Jaaroverzicht',
+    defaultDurationSeconds: 3.5,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'fade',
+    defaultExit: 'whip',
+    defaultBackdrop: 0.45,
+    fields: [
+      text('kicker', 'Bovenregel', 30),
+      text('year', 'Jaar', 4, '2026'),
+      text('title', 'Titel', 24),
+    ],
+    defaults: { kicker: 'DIT WAS', year: '2026', title: 'JAAROVERZICHT' },
+  },
+  'year-stats': {
+    key: 'year-stats',
+    label: 'Jaar in Cijfers',
+    description: 'Maximaal vier cijfers van je jaar die optellen, zoals gigs, plaatsen en uren muziek.',
+    category: 'Jaaroverzicht',
+    defaultDurationSeconds: 5,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'fade',
+    defaultExit: 'fade',
+    defaultBackdrop: 0.5,
+    fields: [
+      text('headline', 'Kop', 24),
+      { key: 'stats', label: 'Cijfers', kind: 'list', maxItems: 4, maxLength: 40, columns: STAT_ROW_COLUMNS },
+    ],
+    defaults: { headline: '2026 IN CIJFERS', stats: ['24 | GIGS', '12 | PLAATSEN', '100+ | UUR MUZIEK'] },
+  },
+  'year-tour': {
+    key: 'year-tour',
+    label: 'Jaar Tour',
+    description: 'Al je gigs van het jaar als tourposter, regel voor regel in beeld getikt. Maximaal zestien.',
+    category: 'Jaaroverzicht',
+    defaultDurationSeconds: 6,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'fade',
+    defaultExit: 'fade',
+    defaultBackdrop: 0.55,
+    fields: [
+      text('headline', 'Kop', 24),
+      { key: 'gigs', label: 'Gigs', kind: 'list', maxItems: 16, maxLength: 90, columns: TOUR_ROW_COLUMNS },
+      text('closing', 'Slotregel', 40),
+    ],
+    defaults: {
+      headline: 'TOUR 2026',
+      gigs: [
+        '17 JAN | Club Nova | Amsterdam',
+        '14 FEB | Café Central | Utrecht',
+        '27 APR | Koningsdag | Groningen',
+        '30 MEI | Strandfeest | Zandvoort',
+        '11 JUL | Zomerfestival | Zwolle',
+        '19 SEP | Bruiloft | Leeuwarden',
+        '31 OKT | Halloween Night | Arnhem',
+        '26 DEC | Kerstborrel | Sneek',
+      ],
+      closing: 'BEDANKT VOOR HET FEESTEN',
+    },
+  },
+  'year-moment': {
+    key: 'year-moment',
+    label: 'Jaar Moment',
+    description: 'De maand in de ring van het logo onderin beeld, met de gig ernaast. Zet er één op elke clip van je jaaroverzicht.',
+    category: 'Jaaroverzicht',
+    defaultDurationSeconds: 3,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'whip',
+    defaultExit: 'whip',
+    defaultBackdrop: 0,
+    fields: [
+      text('month', 'Maand', 5, 'DEC'),
+      text('year', 'Jaar', 4, '2026'),
+      text('title', 'Gig', 24),
+      text('place', 'Plaats', 40),
+    ],
+    defaults: { month: 'JUL', year: '2026', title: 'ZOMERFESTIVAL', place: 'ZWOLLE' },
+  },
+  'year-change': {
+    key: 'year-change',
+    label: 'Jaarwisseling',
+    description: 'Afsluiter: het oude jaar rolt met een flits door naar het nieuwe, met je boodschap eronder.',
+    category: 'Jaaroverzicht',
+    defaultDurationSeconds: 5,
+    defaultAccent: 'ultraviolet',
+    defaultEntrance: 'fade',
+    defaultExit: 'fade',
+    defaultBackdrop: 0.5,
+    fields: [
+      text('before', 'Regel oude jaar', 30),
+      text('fromYear', 'Oude jaar', 4, '2026'),
+      text('after', 'Regel nieuwe jaar', 30),
+      text('toYear', 'Nieuwe jaar', 4, '2027'),
+      text('cta', 'CTA', 40),
+      icon('ctaIcon', 'Icoon CTA'),
+    ],
+    defaults: { before: 'BEDANKT VOOR', fromYear: '2026', after: 'OP NAAR', toYear: '2027', cta: 'BOEK JE FEEST', ctaIcon: 'arrow-right' },
+  },
 }
 
 export function motionTemplate(key: string): MotionTemplateDefinition | null {
@@ -536,4 +655,29 @@ export function parseGigRow(row: string) {
   const values = splitListRow(row, GIG_ROW_COLUMNS)
   const [date, title, place, day, time] = ['date', 'title', 'place', 'day', 'time'].map(key => values[key]!.trim()) as [string, string, string, string, string]
   return { date, title, place, day, time }
+}
+
+/** Splits a Jaar Tour row in the "date | gig | place" notation. */
+export function parseTourRow(row: string) {
+  const values = splitListRow(row, TOUR_ROW_COLUMNS)
+  return { date: values.date!.trim(), title: values.title!.trim(), place: values.place!.trim() }
+}
+
+/** Splits a Jaar in Cijfers row in the "value | label" notation. */
+export function parseStatRow(row: string) {
+  const values = splitListRow(row, STAT_ROW_COLUMNS)
+  return { value: values.value!.trim(), label: values.label!.trim() }
+}
+
+/**
+ * A stat part-way through counting up: the first whole number in it runs from
+ * zero, everything around it ("100+", "€ 50") stays. Dutch thousands ("1.250")
+ * keep their dots. A value without a number is shown as it is.
+ */
+export function countUp(value: string, progress: number) {
+  const match = /\d{1,3}(?:\.\d{3})+|\d+/.exec(value)
+  if (!match || progress >= 1) return value
+  const counted = String(Math.floor(Number(match[0].replaceAll('.', '')) * Math.max(0, progress)))
+  const shown = match[0].includes('.') ? counted.replace(/\B(?=(\d{3})+$)/g, '.') : counted
+  return value.slice(0, match.index) + shown + value.slice(match.index + match[0].length)
 }
