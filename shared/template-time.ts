@@ -18,3 +18,16 @@ export function toProjectFrames(frames: number, fps: number) {
 export function templateDuration(duration: number, fps: number) {
   return Math.max(1, Math.round(toTemplateFrames(duration, fps)))
 }
+
+/** Template frames skipped by a graphic that is complete from its first frame; every build-up is done by then. */
+export const INSTANT_LEAD = 60
+
+/** Templates whose animation is a build-up only; the others count, cut or roll and need their time. */
+export const INSTANT_TEMPLATES: readonly string[] = [
+  'gig-announcement', 'electric-gig-poster', 'upcoming-gigs', 'recap-intro', 'review', 'lower-third', 'now-playing',
+  'lightning-banner', 'logo-sting', 'neon-logo-reveal', 'neon-outro', 'year-moment',
+]
+
+export function instantLead(item: { templateKey: string, instant?: boolean }) {
+  return item.instant && INSTANT_TEMPLATES.includes(item.templateKey) ? INSTANT_LEAD : 0
+}

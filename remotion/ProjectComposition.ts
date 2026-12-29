@@ -19,7 +19,8 @@ import { animationState, animationStyle, backdropFade } from './animation'
 import { MediaFill, cropClipPath } from './media'
 import { MOTION_ACCENTS } from '../shared/video-templates'
 import { graphicSoundCues, isWaitForIt, soundPlacement, TEMPLATE_SOUNDS, waitForItTiming } from '../shared/template-sounds'
-import { templateDuration, toTemplateFrames } from '../shared/template-time'
+import { itemBeats } from '../shared/template-beats'
+import { instantLead, templateDuration, toTemplateFrames } from '../shared/template-time'
 import { festiveTheme } from '../shared/festive-art'
 import { FestiveScenery } from './festive'
 import { MOTION_TEMPLATE_COMPONENTS, OWN_SCENERY } from './motion-templates'
@@ -139,10 +140,13 @@ const GraphicItemView: React.FC<{
   const virtualHeight = height / unit
   const Template = MOTION_TEMPLATE_COMPONENTS[item.templateKey]
   if (!Template) return null
+  // A graphic that is there at once skips its own build-up, its entrance and the fade of its backdrop.
+  const lead = instantLead(item)
+  const entrance = lead ? 'none' : item.entrance
   const state = animationState({
     frame,
     duration: item.duration,
-    entrance: item.entrance,
+    entrance,
     exit: item.exit,
     entranceFrames: item.entranceFrames,
     exitFrames: item.exitFrames,
@@ -151,16 +155,16 @@ const GraphicItemView: React.FC<{
   const backdrop = backdropFade({
     frame,
     duration: item.duration,
-    entranceFrames: item.entrance === 'none' ? 0 : item.entranceFrames,
+    entranceFrames: entrance === 'none' ? 0 : item.entranceFrames,
     exit: item.exit,
     exitFrames: item.exitFrames,
-    minimum: Math.round(fps / 3),
+    minimum: lead ? 0 : Math.round(fps / 3),
   })
   // Full-frame treatment of the footage underneath; it ignores the item's
   // transform and fades with the entrance/exit so the cut-in stays smooth.
   // The template runs on its own 30 fps clock, so its build lasts as long at every frame rate.
-  const templateItem = { ...item, duration: templateDuration(item.duration, fps) }
-  const templateFrame = toTemplateFrames(frame, fps)
+  const templateItem = { ...item, duration: templateDuration(item.duration, fps) + lead }
+  const templateFrame = toTemplateFrames(frame, fps) + lead
   const left = dressing(templateItem, templateFrame)
   const strength = graphicBackdrop(item) * left.backdrop
   const opacity = itemOpacityAt(item, frame)
@@ -199,6 +203,7 @@ const GraphicItemView: React.FC<{
             width: virtualWidth,
             height: virtualHeight,
             assets,
+            beats: itemBeats(item, fps),
           }),
         ),
       ),

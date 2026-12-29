@@ -414,6 +414,7 @@ let pollTimer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   void refreshMedia()
   void refreshGigs()
+  void editor.refreshPresets()
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', beforeUnload)
   resizeObserver = new ResizeObserver(([entry]) => {

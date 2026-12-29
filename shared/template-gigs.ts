@@ -3,7 +3,7 @@
 // starting point and "manual" keeps whatever the user typed.
 
 import type { GraphicItem } from './video-project'
-import { GIG_ROW_COLUMNS, MOTION_TEMPLATES, joinListRow, type MotionTemplateKey, type TemplateProps } from './video-templates'
+import { GIG_ROW_COLUMNS, MOTION_TEMPLATES, joinListRow, selectProp, type MotionTemplateKey, type TemplateProps } from './video-templates'
 
 /** The gig data a template may use: nothing internal (fees, notes, client). */
 export type TemplateGig = {
@@ -22,9 +22,12 @@ export const GIG_TEMPLATES: Partial<Record<MotionTemplateKey, 'single' | 'list'>
   'gig-announcement': 'single',
   'electric-gig-poster': 'single',
   'upcoming-gigs': 'list',
+  'neon-outro': 'single',
 }
 
-export function gigTemplateKind(key: MotionTemplateKey) {
+/** With `props`, an outro only counts while it announces the next gig. */
+export function gigTemplateKind(key: MotionTemplateKey, props?: TemplateProps) {
+  if (key === 'neon-outro' && props && selectProp(key, props, 'variant') !== 'gig') return null
   return GIG_TEMPLATES[key] || null
 }
 
@@ -90,6 +93,12 @@ export function gigListRow(gig: TemplateGig) {
   return joinListRow(values, GIG_ROW_COLUMNS)
 }
 
+/** Venue and city on one line, without repeating a city that is part of the venue's name. */
+function venueLine(gig: TemplateGig, venue: string) {
+  const place = city(gig).toUpperCase()
+  return venue.includes(place) ? venue : `${venue} · ${place}`
+}
+
 /** The template fields a gig fills in; other fields (headline, CTA, icons) are left alone. */
 export function gigTemplateProps(key: MotionTemplateKey, gig: TemplateGig): TemplateProps {
   const { weekday, day, month } = localParts(gig.startsAt)
@@ -106,9 +115,12 @@ export function gigTemplateProps(key: MotionTemplateKey, gig: TemplateGig): Temp
     return clamp(key, {
       day: String(day),
       month,
-      venue: venue.includes(city(gig).toUpperCase()) ? venue : `${venue} · ${city(gig).toUpperCase()}`,
+      venue: venueLine(gig, venue),
       time: timeRange(gig, ' – '),
     })
+  }
+  if (key === 'neon-outro') {
+    return clamp(key, { gigDate: `${weekday} ${day} ${month}`, gigPlace: venueLine(gig, venue) })
   }
   return {}
 }
@@ -122,6 +134,7 @@ export function gigListProps(gigs: TemplateGig[]): TemplateProps {
 const GIG_FIELDS: Partial<Record<MotionTemplateKey, string[]>> = {
   'gig-announcement': ['venue', 'date', 'time', 'location'],
   'electric-gig-poster': ['day', 'month', 'venue', 'time'],
+  'neon-outro': ['gigDate', 'gigPlace'],
 }
 
 /** Keys a gig overwrites; editing one of them by hand turns the item back to manual. */
@@ -154,6 +167,7 @@ export function upcomingPublicGigs(gigs: TemplateGig[], now = new Date()) {
 const GIG_FALLBACKS: Partial<Record<MotionTemplateKey, TemplateProps>> = {
   'gig-announcement': { headline: 'BINNENKORT', venue: 'LOCATIE VOLGT', date: 'DATUM VOLGT', time: 'TIJD VOLGT', location: '' },
   'electric-gig-poster': { headline: 'BINNENKORT LIVE', day: '?', month: 'VOLGT', venue: 'LOCATIE VOLGT', time: '' },
+  'neon-outro': { gigDate: 'DATUM VOLGT', gigPlace: '' },
   'upcoming-gigs': { gigs: [' | Nieuwe data volgen | Hou onze socials in de gaten'] },
 }
 

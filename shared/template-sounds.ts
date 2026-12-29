@@ -7,9 +7,10 @@
 // remotion/motion-templates.ts, a fixed 30 fps clock; graphicSoundCues() turns
 // them into project frames, so a cue stays on its bolt strike at any rate.
 
-import { templateDuration, toProjectFrames } from './template-time'
+import { itemBeats, snapToBeats } from './template-beats'
+import { instantLead, templateDuration, toProjectFrames } from './template-time'
 import type { GraphicItem } from './video-project'
-import { selectProp, type EntranceAnimation, type ExitAnimation, type MotionTemplateDefinition, type MotionTemplateKey } from './video-templates'
+import { listProp, selectProp, textProp, type EntranceAnimation, type ExitAnimation, type MotionTemplateDefinition, type MotionTemplateKey } from './video-templates'
 
 /**
  * `seconds` is the file length; `hit` is where the moment of impact lies in
@@ -49,6 +50,8 @@ export type SoundCue = {
 type CueContext = {
   duration: number
   props: GraphicItem['templateProps']
+  /** Beats of the music in template frames, for templates that follow it. */
+  beats?: number[]
 }
 
 type CueSpec = { sound: TemplateSound, frame: number, volume?: number }
@@ -65,15 +68,41 @@ export function hypeTitlePerLine(duration: number, lineCount: number) {
   return Math.max(4, Math.floor((duration * 0.6) / Math.max(1, lineCount)))
 }
 
-/** Hype Title: the frame each line punches in. */
-export function hypeTitleLineFrames(duration: number, lineCount: number) {
-  const perLine = hypeTitlePerLine(duration, lineCount)
-  return Array.from({ length: lineCount }, (_, index) => index * perLine)
+/**
+ * Hype Title: what punches in and when. Stacked lines arrive in the first part
+ * and stay; single words share the whole length, each replacing the one before.
+ */
+export function hypeTitleHits(duration: number, props: GraphicItem['templateProps'], beats: number[] = []) {
+  const single = selectProp('hype-title', props, 'mode') === 'single'
+  const lines = listProp(props, 'lines').filter(Boolean).slice(0, 4)
+  const texts = single ? lines.flatMap(line => line.split(/\s+/).filter(Boolean)) : lines
+  const step = single ? Math.max(4, Math.floor(duration / Math.max(1, texts.length))) : hypeTitlePerLine(duration, texts.length)
+  return { single, texts, frames: snapToBeats(texts.map((_, index) => index * step), beats) }
 }
 
 /** Clip Recap: how long each photo or clip stays on screen. */
 export function clipRecapSlot(duration: number, mediaCount: number) {
   return Math.max(1, Math.floor(duration / Math.max(1, mediaCount)))
+}
+
+/** Clip Recap: the frame each photo or clip starts. */
+export function clipRecapStarts(duration: number, mediaCount: number, beats: number[] = []) {
+  const slot = clipRecapSlot(duration, mediaCount)
+  return snapToBeats(Array.from({ length: mediaCount }, (_, index) => index * slot), beats)
+}
+
+/** Photo Drop: frames a polaroid falls before it lands. */
+export const PHOTO_FALL = 12
+
+/** Photo Drop: the photos that are filled in, bottom of the stack first. */
+export function photoDropPhotos(props: GraphicItem['templateProps']) {
+  return [textProp(props, 'photo'), ...listProp(props, 'photos')].filter(Boolean).slice(0, 5)
+}
+
+/** Photo Drop: the frame each polaroid lands on the stack. */
+export function photoDropLandings(duration: number, count: number, beats: number[] = []) {
+  const step = Math.max(8, Math.floor((duration * 0.6) / Math.max(1, count)))
+  return snapToBeats(Array.from({ length: Math.max(1, count) }, (_, index) => PHOTO_FALL + index * step), beats)
 }
 
 export type WaitForItKey = Extract<MotionTemplateKey, 'wait-for-it' | 'wait-for-it-lower-third'>
@@ -131,6 +160,11 @@ function waitForItCues(templateKey: WaitForItKey, { duration, props }: CueContex
   return flash ? [...cues, { sound: 'impact', frame: drop }, { sound: 'zap', frame: drop, volume: 0.8 }] : cues
 }
 
+const EMBLEM_REVEAL_CUES: CueSpec[] = [
+  { sound: 'impact', frame: 26 },
+  { sound: 'zap', frame: 27, volume: 0.7 },
+]
+
 // Frames point at the moment a hit lands: a slam's overshoot starts bright and
 // settles over a few frames, so the sound starts with it rather than after it.
 // They mirror the timing in remotion/motion-templates.ts: when a template's
@@ -149,43 +183,48 @@ const TEMPLATE_CUES: Record<MotionTemplateKey, (context: CueContext) => CueSpec[
     { sound: 'impact', frame: 4, volume: 0.9 },
     { sound: 'crackle', frame: 12, volume: 0.5 },
   ],
-  // The arcs crackle at 14, then the quote arrives.
-  'review': () => [
-    { sound: 'crackle', frame: 14, volume: 0.6 },
+  // The arcs crackle at 14, then the quote arrives; the calm look has no arcs.
+  'review': ({ props }) => [
+    ...(selectProp('review', props, 'look') === 'calm' ? [] : [{ sound: 'crackle' as const, frame: 14, volume: 0.6 }]),
     { sound: 'punch', frame: 16, volume: 0.45 },
   ],
   // The headline's rule frame strikes its bolt.
   'upcoming-gigs': () => [{ sound: 'zap', frame: 12, volume: 0.7 }],
-  // The wordmark (step 1) strikes its bolt with the white flash.
-  'logo-sting': () => [
-    { sound: 'impact', frame: 14 },
-    { sound: 'zap', frame: 15, volume: 0.7 },
-  ],
-  // The emblem (step 0.6) strikes its bolt.
-  'lower-third': () => [{ sound: 'zap', frame: 14, volume: 0.6 }],
-  'hype-title': ({ duration, props }) =>
-    hypeTitleLineFrames(duration, listCount(props, 'lines', 4)).map(frame => ({ sound: 'punch', frame })),
-  // The polaroid lands with a flash at 12, then the bolt pins it at 14.
-  'photo-drop': () => [
-    { sound: 'punch', frame: 12, volume: 0.8 },
-    { sound: 'zap', frame: 14, volume: 0.7 },
-  ],
-  'clip-recap': ({ duration, props }) => {
-    const count = listCount(props, 'media', 5)
-    const slot = clipRecapSlot(duration, count)
+  // The wordmark (step 1) strikes its bolt with the white flash; the emblem builds like the Neon Logo Reveal.
+  'logo-sting': ({ props }) => selectProp('logo-sting', props, 'logo') === 'emblem'
+    ? EMBLEM_REVEAL_CUES
+    : [
+        { sound: 'impact', frame: 14 },
+        { sound: 'zap', frame: 15, volume: 0.7 },
+      ],
+  // The emblem (step 0.6) strikes its bolt, or without a logo the rule frame does; the calm look is silent.
+  'lower-third': ({ props }) => {
+    if (selectProp('lower-third', props, 'look') === 'calm') return []
+    return [{ sound: 'zap', frame: selectProp('lower-third', props, 'logo') === 'show' ? 14 : 12, volume: 0.6 }]
+  },
+  // As a banner its rule frame strikes the bolt.
+  'hype-title': ({ duration, props, beats }) => selectProp('hype-title', props, 'mode') === 'banner'
+    ? [{ sound: 'zap', frame: 12 }]
+    : hypeTitleHits(duration, props, beats).frames.map(frame => ({ sound: 'punch', frame })),
+  // Every polaroid lands with a flash; the bolt pins the last one two frames later.
+  'photo-drop': ({ duration, props, beats }) => {
+    const landings = photoDropLandings(duration, photoDropPhotos(props).length, beats)
+    return [
+      ...landings.map((frame): CueSpec => ({ sound: 'punch', frame, volume: 0.8 })),
+      { sound: 'zap', frame: landings.at(-1)! + 2, volume: 0.7 },
+    ]
+  },
+  'clip-recap': ({ duration, props, beats }) => {
     // The first shot is covered by the entrance; every later cut gets a whip and a hit.
-    const cuts: CueSpec[] = Array.from({ length: Math.max(0, count - 1) }, (_, index): CueSpec[] => [
-      { sound: 'swish', frame: (index + 1) * slot, volume: 0.5 },
-      { sound: 'punch', frame: (index + 1) * slot, volume: 0.7 },
-    ]).flat()
+    const cuts = clipRecapStarts(duration, listCount(props, 'media', 5), beats).slice(1).flatMap((frame): CueSpec[] => [
+      { sound: 'swish', frame, volume: 0.5 },
+      { sound: 'punch', frame, volume: 0.7 },
+    ])
     // The title's rule frame (start 4) strikes its bolt.
     const title = typeof props.title === 'string' && props.title ? [{ sound: 'zap' as const, frame: 16, volume: 0.6 }] : []
     return [...cuts, ...title]
   },
-  'neon-logo-reveal': () => [
-    { sound: 'impact', frame: 26 },
-    { sound: 'zap', frame: 27, volume: 0.7 },
-  ],
+  'neon-logo-reveal': () => EMBLEM_REVEAL_CUES,
   'lightning-banner': () => [{ sound: 'zap', frame: 12 }],
   // The header wordmark (step 1) strikes its bolt at 14; the date slams into the ring at 16.
   'electric-gig-poster': () => [
@@ -246,8 +285,8 @@ const EXIT_SOUNDS: Partial<Record<ExitAnimation, TemplateSound>> = {
 }
 
 /** The template's own hits in template frames, before entrance/exit sounds and item settings. */
-export function templateCues(templateKey: MotionTemplateKey, duration: number, props: CueContext['props'] = {}): CueSpec[] {
-  return TEMPLATE_CUES[templateKey]?.({ duration, props }) ?? []
+export function templateCues(templateKey: MotionTemplateKey, duration: number, props: CueContext['props'] = {}, beats: number[] = []): CueSpec[] {
+  return TEMPLATE_CUES[templateKey]?.({ duration, props, beats }) ?? []
 }
 
 /**
@@ -267,15 +306,17 @@ export function templateHasSound(template: Pick<MotionTemplateDefinition, 'key' 
  * Every sound a graphic item plays, in project frames from its start. Empty when the item's
  * sound is off; items saved before template sounds existed stay silent.
  */
-export function graphicSoundCues(item: Pick<GraphicItem, 'templateKey' | 'templateProps' | 'duration' | 'entrance' | 'exit' | 'entranceFrames' | 'exitFrames' | 'sound'>, fps: number): SoundCue[] {
+export function graphicSoundCues(item: Pick<GraphicItem, 'templateKey' | 'templateProps' | 'duration' | 'entrance' | 'exit' | 'entranceFrames' | 'exitFrames' | 'sound'> & Partial<Pick<GraphicItem, 'start' | 'beat' | 'instant'>>, fps: number): SoundCue[] {
   const sound = item.sound
   if (!sound?.enabled || sound.volume <= 0) return []
   const cues: CueSpec[] = []
   // Same windows as animationState() in remotion/animation.ts.
   const half = Math.max(1, Math.floor(item.duration / 2))
   const entranceSound = ENTRANCE_SOUNDS[item.entrance]
-  if (entranceSound && Math.min(item.entranceFrames, half) > 0) cues.push({ sound: entranceSound, frame: 0, volume: 0.7 })
-  cues.push(...templateCues(item.templateKey, templateDuration(item.duration, fps), item.templateProps).map(cue => ({ ...cue, frame: toProjectFrames(cue.frame, fps) })))
+  // A graphic that is there from its first frame has no entrance, and its build-up lies before that frame.
+  const lead = instantLead(item)
+  if (entranceSound && !lead && Math.min(item.entranceFrames, half) > 0) cues.push({ sound: entranceSound, frame: 0, volume: 0.7 })
+  cues.push(...templateCues(item.templateKey, templateDuration(item.duration, fps) + lead, item.templateProps, itemBeats(item, fps)).map(cue => ({ ...cue, frame: toProjectFrames(cue.frame - lead, fps) })))
   const exitSound = EXIT_SOUNDS[item.exit]
   const exitFrames = Math.min(item.exitFrames, half)
   if (exitSound && exitFrames > 0) cues.push({ sound: exitSound, frame: item.duration - exitFrames, volume: 0.6 })

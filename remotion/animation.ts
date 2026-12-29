@@ -104,7 +104,7 @@ export function backdropFade(options: Omit<Parameters<typeof animationState>[0],
   const half = Math.max(1, Math.floor(duration / 2))
   const fadeIn = Math.min(half, Math.max(options.entranceFrames, options.minimum))
   const fadeOut = options.exit === 'none' ? 0 : Math.min(half, options.exitFrames)
-  const opened = smooth(interpolate(frame, [0, fadeIn], [0, 1], clampOptions))
+  const opened = fadeIn > 0 ? smooth(interpolate(frame, [0, fadeIn], [0, 1], clampOptions)) : 1
   if (!fadeOut) return opened
   const end = Math.max(duration - fadeOut + 1, duration - 1)
   return opened * smooth(interpolate(frame, [duration - fadeOut, end], [1, 0], clampOptions))

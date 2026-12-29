@@ -49,9 +49,12 @@ import {
   EXIT_ANIMATIONS,
   MOTION_ACCENTS,
   MOTION_TEMPLATES,
+  clipQuote,
+  fieldApplies,
   iconProp,
   joinListRow,
   listProp,
+  readingSeconds,
   selectProp,
   splitListRow,
   textProp,
@@ -69,6 +72,12 @@ import {
 } from '~~/shared/template-gigs'
 import { DEFAULT_ITEM_SOUND, TEMPLATE_SOUNDS, graphicSoundCues, type ItemSound } from '~~/shared/template-sounds'
 import { MOTION_BLUR_QUALITIES, MOTION_BLUR_QUALITY_KEYS, itemMoves, projectMotionBlur, type MotionBlurQuality, type ProjectMotionBlur } from '~~/shared/video-motion-blur'
+import { BEAT_TEMPLATES } from '~~/shared/template-beats'
+import { INSTANT_TEMPLATES } from '~~/shared/template-time'
+import { MAX_PRESET_NAME } from '~~/shared/template-presets'
+import { reviewStars } from '~~/shared/reviews'
+import { apiErrorMessage } from '~/utils/api-error'
+import ReviewPickerDialog, { type TemplateReview } from '~/components/video/ReviewPickerDialog.vue'
 import GigPickerDialog from '~/components/video/GigPickerDialog.vue'
 import TransitionPicker from '~/components/video/TransitionPicker.vue'
 import KeyframeButton from '~/components/video/KeyframeButton.vue'
@@ -309,10 +318,89 @@ function setField(field: TemplateField, value: string | string[]) {
   }, `field.${field.key}`)
 }
 
+/** Fields that apply to the choices made, e.g. no button text on an outro without a button. */
+const visibleFields = computed(() => {
+  const current = item.value
+  if (current?.type !== 'graphic' || !template.value) return []
+  return template.value.fields.filter(field => fieldApplies(current.templateKey, current.templateProps, field))
+})
+
+// --- Review data -------------------------------------------------------------------
+
+const reviewPickerOpen = ref(false)
+/** Seconds the quote needs to be read, when the item is shorter than that. */
+const readingTime = computed(() => {
+  const current = item.value
+  if (current?.type !== 'graphic' || current.templateKey !== 'review') return null
+  const needed = readingSeconds(textProp(current.templateProps, 'quote'))
+  return seconds(current.duration) < needed ? needed : null
+})
+
+function pickReview(review: TemplateReview) {
+  reviewPickerOpen.value = false
+  const current = item.value
+  if (current?.type !== 'graphic') return
+  const quote = clipQuote(review.comment)
+  // Text and length change together, as one undo step.
+  const filled = updateItem(state.project, current.id, (target) => {
+    if (target.type === 'graphic') Object.assign(target.templateProps, { rating: reviewStars(review.rating), quote, highlight: '', source: review.author })
+  })
+  const missing = Math.round(readingSeconds(quote) * fps.value) - current.duration
+  editor.commit(missing > 0 ? editor.trim(filled, current.id, 'end', missing) : filled)
+}
+
+// --- Beat and start ----------------------------------------------------------------
+
+const followsBeat = computed(() => item.value?.type === 'graphic' && BEAT_TEMPLATES.includes(item.value.templateKey) && !(item.value.templateKey === 'hype-title' && selectProp('hype-title', item.value.templateProps, 'mode') === 'banner'))
+const beatHere = computed(() => item.value?.type === 'graphic' ? editor.beatFor(item.value) : null)
+const canBeInstant = computed(() => item.value?.type === 'graphic' && INSTANT_TEMPLATES.includes(item.value.templateKey))
+
+function setBeat(on: boolean) {
+  const beat = beatHere.value
+  patch((target) => {
+    if (target.type !== 'graphic') return
+    if (on && beat) target.beat = { ...beat }
+    else delete target.beat
+  })
+}
+
+function setInstant(on: boolean) {
+  patch((target) => {
+    if (target.type !== 'graphic') return
+    if (on) target.instant = true
+    else delete target.instant
+  })
+}
+
+// --- Presets -----------------------------------------------------------------------
+
+const presetName = ref('')
+const presetMessage = ref('')
+const presetSaving = ref(false)
+watch(() => item.value?.id, () => {
+  presetName.value = presetMessage.value = ''
+  reviewPickerOpen.value = false
+})
+
+async function savePreset() {
+  const name = presetName.value.trim()
+  if (item.value?.type !== 'graphic' || !name || presetSaving.value) return
+  presetSaving.value = true
+  try {
+    await editor.savePreset(item.value, name)
+    presetName.value = ''
+    presetMessage.value = `“${name}” staat nu bij Templates onder Mijn presets.`
+  } catch (error) {
+    presetMessage.value = apiErrorMessage(error, 'Preset bewaren is niet gelukt.')
+  } finally {
+    presetSaving.value = false
+  }
+}
+
 // --- Gig data (announce templates) ------------------------------------------------
 
 const cropSideLabels = { top: 'Boven', right: 'Rechts', bottom: 'Onder', left: 'Links' } as const
-const gigKind = computed(() => item.value?.type === 'graphic' ? gigTemplateKind(item.value.templateKey) : null)
+const gigKind = computed(() => item.value?.type === 'graphic' ? gigTemplateKind(item.value.templateKey, item.value.templateProps) : null)
 const linkedGigId = computed(() => item.value?.type === 'graphic' ? item.value.gigId || '' : '')
 /** Only public gigs are filled in automatically; private ones can still be picked by hand. */
 const publicGigs = computed(() => upcomingPublicGigs(state.gigs))
@@ -389,6 +477,49 @@ function selectValue(field: TemplateField) {
   return item.value?.type === 'graphic' ? selectProp(item.value.templateKey, item.value.templateProps, field.key) : ''
 }
 
+function isVideoAsset(assetId: string) {
+  return editor.mediaById.value.get(assetId)?.mimeType.startsWith('video/') ?? false
+}
+
+/** Start points live in their own list next to the media, so both change together. */
+function startPoint(field: TemplateField, index: number) {
+  return item.value?.type === 'graphic' && field.startsKey ? listProp(item.value.templateProps, field.startsKey)[index] ?? '' : ''
+}
+
+function setStartPoints(field: TemplateField, change: (starts: string[]) => void, key = '') {
+  patch((target) => {
+    if (target.type !== 'graphic' || !field.startsKey) return
+    const starts = listProp(target.templateProps, field.key).map((_, index) => listProp(target.templateProps, field.startsKey!)[index] ?? '')
+    change(starts)
+    target.templateProps[field.startsKey] = starts
+  }, key)
+}
+
+function setStartPoint(field: TemplateField, index: number, value: string) {
+  const seconds = Math.max(0, Number(value) || 0)
+  setStartPoints(field, (starts) => { starts[index] = seconds ? String(seconds) : '' }, `field.${field.startsKey}.${index}`)
+}
+
+function setMediaRow(field: TemplateField, index: number, value: string) {
+  patch((target) => {
+    if (target.type !== 'graphic') return
+    const rows = [...listProp(target.templateProps, field.key)]
+    rows[index] = value
+    target.templateProps[field.key] = rows
+    // Another clip starts at its own beginning.
+    if (field.startsKey) target.templateProps[field.startsKey] = rows.map((_, row) => row === index ? '' : listProp(target.templateProps, field.startsKey!)[row] ?? '')
+  })
+}
+
+function removeMediaRow(field: TemplateField, index: number) {
+  patch((target) => {
+    if (target.type !== 'graphic') return
+    const rows = listProp(target.templateProps, field.key)
+    if (field.startsKey) target.templateProps[field.startsKey] = rows.map((_, row) => listProp(target.templateProps, field.startsKey!)[row] ?? '').filter((_, row) => row !== index)
+    target.templateProps[field.key] = rows.filter((_, row) => row !== index)
+  })
+}
+
 function assetUrl(assetId: string) {
   return editor.mediaById.value.get(assetId)?.url || null
 }
@@ -398,7 +529,7 @@ function clearAssetField(field: TemplateField, value: string | null) {
 }
 
 function clearListAssetField(field: TemplateField, index: number, value: string | null) {
-  if (!value) setListRow(field, index, '')
+  if (!value) setMediaRow(field, index, '')
 }
 
 function setListRow(field: TemplateField, index: number, value: string) {
@@ -567,9 +698,14 @@ const assetTitle = computed(() => {
           </div>
           <p class="note">{{ gigNote }}</p>
         </template>
-        <template v-for="field in template.fields" :key="field.key">
+        <template v-if="item.templateKey === 'review'">
+          <button type="button" class="ghost" @click="reviewPickerOpen = true"><Icon name="lucide:message-square-quote" aria-hidden="true" />Kies een ontvangen review…</button>
+          <ReviewPickerDialog v-if="reviewPickerOpen" @pick="pickReview" @close="reviewPickerOpen = false" />
+          <button v-if="readingTime" type="button" class="ghost" @click="setTiming('duration', readingTime)"><Icon name="lucide:timer" aria-hidden="true" />Te kort om te lezen: maak {{ readingTime }}s</button>
+        </template>
+        <template v-for="field in visibleFields" :key="field.key">
           <label v-if="field.kind === 'text'" class="row"><span>{{ field.label }}</span>
-            <input type="text" :maxlength="field.maxLength" :value="textValue(field)" @input="setField(field, ($event.target as HTMLInputElement).value)">
+            <input type="text" :maxlength="field.maxLength" :placeholder="field.placeholder" :value="textValue(field)" @input="setField(field, ($event.target as HTMLInputElement).value)">
           </label>
           <label v-else-if="field.kind === 'textarea'" class="stack"><span>{{ field.label }}</span>
             <textarea :maxlength="field.maxLength" :value="textValue(field)" @input="setField(field, ($event.target as HTMLTextAreaElement).value)" />
@@ -652,10 +788,13 @@ const assetTitle = computed(() => {
                 :label="`Media ${index + 1}`"
                 kind="all"
                 :allow-external="false"
-                @selected="setListRow(field, index, $event.id)"
+                @selected="setMediaRow(field, index, $event.id)"
                 @update:model-value="clearListAssetField(field, index, $event)"
               />
-              <button type="button" class="ghost remove-media" title="Verwijderen" aria-label="Verwijderen" @click="removeListRow(field, index)"><Icon name="lucide:x" aria-hidden="true" /> Verwijderen</button>
+              <label v-if="field.startsKey && isVideoAsset(assetId)" class="row"><span>Begint op (s)</span>
+                <input type="number" min="0" step="0.5" placeholder="0" :value="startPoint(field, index)" @change="setStartPoint(field, index, ($event.target as HTMLInputElement).value)">
+              </label>
+              <button type="button" class="ghost remove-media" title="Verwijderen" aria-label="Verwijderen" @click="removeMediaRow(field, index)"><Icon name="lucide:x" aria-hidden="true" /> Verwijderen</button>
             </div>
             <button v-if="listValue(field).length < (field.maxItems || 5)" type="button" class="ghost" @click="addListRow(field)"><Icon name="lucide:plus" aria-hidden="true" />Media toevoegen</button>
           </div>
@@ -678,12 +817,21 @@ const assetTitle = computed(() => {
           <input type="range" min="0" :max="MAX_BACKDROP" step="0.05" :value="graphicBackdrop(item)" @input="patch(target => { if (target.type === 'graphic') target.backdrop = Number(($event.target as HTMLInputElement).value) }, 'backdrop')">
           <output>{{ Math.round(graphicBackdrop(item) * 100) }}%</output>
         </label>
-        <label class="row"><span>Animatie in</span>
+        <template v-if="followsBeat">
+          <label class="row check"><span>Volg de beat van de muziek</span>
+            <input type="checkbox" :checked="Boolean(item.beat)" :disabled="!item.beat && !beatHere" @change="setBeat(($event.target as HTMLInputElement).checked)">
+          </label>
+          <p v-if="!beatHere" class="note">{{ item.beat ? 'Er staat geen muziek met een duidelijke beat meer onder; de laatste beat blijft gelden.' : 'Zet muziek met een duidelijke beat onder deze template om hem te laten meelopen.' }}</p>
+        </template>
+        <label v-if="canBeInstant" class="row check"><span>Direct in beeld (geen opbouw)</span>
+          <input type="checkbox" :checked="item.instant ?? false" @change="setInstant(($event.target as HTMLInputElement).checked)">
+        </label>
+        <label v-if="!(canBeInstant && item.instant)" class="row"><span>Animatie in</span>
           <select :value="item.entrance" @change="patch(target => { if (target.type === 'graphic') target.entrance = ($event.target as HTMLSelectElement).value as typeof target.entrance })">
             <option v-for="(label, key) in ENTRANCE_ANIMATIONS" :key="key" :value="key">{{ label }}</option>
           </select>
         </label>
-        <label class="row"><span>Duur animatie in</span>
+        <label v-if="!(canBeInstant && item.instant)" class="row"><span>Duur animatie in</span>
           <input type="range" min="0" max="60" :value="item.entranceFrames" @input="patch(target => { if (target.type === 'graphic') target.entranceFrames = Number(($event.target as HTMLInputElement).value) }, 'entranceFrames')">
           <output>{{ seconds(item.entranceFrames) }}s</output>
         </label>
@@ -711,7 +859,17 @@ const assetTitle = computed(() => {
           <p class="note">{{ soundCues.map(cue => `${TEMPLATE_SOUNDS[cue.sound].label} op ${seconds(cue.frame)}s`).join(' · ') }}</p>
           <p v-if="soundTrackMuted && item.sound?.enabled" class="note">De track is gedempt, dus deze geluiden zijn niet te horen.</p>
         </template>
+        <p v-else-if="canBeInstant && item.instant" class="note">Zonder opbouw speelt deze template geen geluid. Een whip- of glitch-animatie uit voegt er een toe.</p>
         <p v-else class="note">Dit template heeft geen geluidseffecten. Whip-, zoom- en glitch-animaties (in of uit) voegen er een toe.</p>
+      </component>
+
+      <component :is="sectionTag" v-if="item.type === 'graphic'" class="block">
+        <component :is="headingTag">Bewaar als preset</component>
+        <form class="preset-form" @submit.prevent="savePreset">
+          <input v-model="presetName" type="text" :maxlength="MAX_PRESET_NAME" placeholder="Naam, bijv. Mijn outro" aria-label="Naam van de preset">
+          <button type="submit" class="ghost" :disabled="!presetName.trim() || presetSaving">Bewaren</button>
+        </form>
+        <p class="note" aria-live="polite">{{ presetMessage || 'Bewaart tekst, stijl, animatie en duur om in elk project te gebruiken.' }}</p>
       </component>
 
       <!-- Transform for everything visual -->
@@ -941,6 +1099,11 @@ h3 {
   flex-direction: column;
   gap: .35rem;
   font-size: .8rem;
+}
+
+.preset-form {
+  display: flex;
+  gap: .4rem;
 }
 
 .edge-tabs {

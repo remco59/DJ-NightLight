@@ -21,6 +21,7 @@ import type { SitePublicCopy } from '../../shared/schemas/site-content'
 import type { LandingPageSections } from '../../shared/schemas/landing-page'
 import type { MediaAssetMetadata, MediaSource } from '../../shared/media'
 import type { VideoProject } from '../../shared/video-project'
+import type { TemplatePresetSettings } from '../../shared/template-presets'
 import type { RenderEngineCapability } from '../../shared/render-engine'
 import type { EmailAttachment } from '../../shared/email-automation'
 
@@ -628,6 +629,14 @@ export const videoProjects = pgTable('video_projects', {
 }, table => [
   index('video_projects_updated_idx').on(table.updatedAt),
 ])
+
+export const videoTemplatePresets = pgTable('video_template_presets', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: varchar('name', { length: 60 }).notNull(),
+  settings: jsonb('settings').$type<TemplatePresetSettings>().notNull(),
+  createdByUserId: uuid('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
 
 export const videoRenderJobs = pgTable('video_render_jobs', {
   id: uuid('id').defaultRandom().primaryKey(),

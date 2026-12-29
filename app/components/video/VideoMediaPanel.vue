@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { apiErrorMessage } from '~/utils/api-error'
 import { mediaKind, type MediaKind } from '~~/shared/video-project'
-import { MOTION_TEMPLATES, type MotionTemplateDefinition, type MotionTemplateKey } from '~~/shared/video-templates'
+import { MOTION_TEMPLATES, OFFERED_TEMPLATES, type MotionTemplateDefinition, type MotionTemplateKey } from '~~/shared/video-templates'
 import { templateHasSound } from '~~/shared/template-sounds'
 import { filterMediaAssets, formatMediaDuration, type MediaFilter } from '~~/shared/video-editor-ui'
 import { canCancelRender, canRetryRender } from '~~/shared/video-generator'
 import { labelFor, renderStatusLabels } from '~~/shared/labels'
+import TemplateMotionPreview from '~/components/video/TemplateMotionPreview.vue'
 import { useVideoEditor, type EditorMediaAsset } from '~/composables/useVideoEditor'
 import type { MediaLibraryItem } from '~~/shared/media-library'
 
@@ -45,8 +46,8 @@ watch(() => props.tab, () => {
 })
 
 const templateCategory = ref<'all' | MotionTemplateDefinition['category']>('all')
-const templateCategories = computed(() => [...new Set(Object.values(MOTION_TEMPLATES).map(template => template.category))])
-const visibleTemplates = computed(() => Object.values(MOTION_TEMPLATES)
+const templateCategories = computed(() => [...new Set(OFFERED_TEMPLATES.map(template => template.category))])
+const visibleTemplates = computed(() => OFFERED_TEMPLATES
   .filter(template => templateCategory.value === 'all' || template.category === templateCategory.value))
 
 function addAsset(asset: EditorMediaAsset) {
@@ -62,13 +63,46 @@ function addTemplate(key: MotionTemplateKey) {
   emit('templateAdded')
 }
 
+// One template moves at a time: hovered or focused on desktop, by its play button on touch.
+const movingKey = ref<MotionTemplateKey | null>(null)
+let moveTimer: ReturnType<typeof setTimeout> | null = null
+
+function move(key: MotionTemplateKey | null, delay = 0) {
+  if (moveTimer) clearTimeout(moveTimer)
+  moveTimer = null
+  // Skimming past the cards should not start every one of them.
+  if (key && delay) moveTimer = setTimeout(() => { movingKey.value = key }, delay)
+  else movingKey.value = key
+}
+
+function hoverMove(key: MotionTemplateKey | null) {
+  if (key && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  move(key, 180)
+}
+watch(() => props.tab, () => move(null))
+onBeforeUnmount(() => move(null))
+
+function addPreset(id: string) {
+  editor.addPreset(id)
+  emit('templateAdded')
+}
+
+async function deletePreset(id: string, name: string) {
+  if (!(await confirmAction({ title: `Preset “${name}” verwijderen?`, body: 'Video’s waarin je hem al gebruikt, veranderen niet.', confirmLabel: 'Verwijderen', tone: 'danger' }))) return
+  try {
+    await editor.deletePreset(id)
+  } catch (error) {
+    state.notice = apiErrorMessage(error, 'Preset verwijderen is niet gelukt.')
+  }
+}
+
 function assetTitle(asset: EditorMediaAsset) {
   return asset.title || asset.originalFilename
 }
 
 const templateGroups = computed(() => {
   const groups = new Map<string, MotionTemplateDefinition[]>()
-  for (const template of Object.values(MOTION_TEMPLATES)) {
+  for (const template of OFFERED_TEMPLATES) {
     groups.set(template.category, [...(groups.get(template.category) || []), template])
   }
   return [...groups.entries()]
@@ -89,6 +123,11 @@ function waveformPath(peaks: number[] | undefined) {
 
 function dragMedia(event: DragEvent, asset: EditorMediaAsset) {
   event.dataTransfer?.setData('application/x-nightlight-media', asset.id)
+  event.dataTransfer!.effectAllowed = 'copy'
+}
+
+function dragPreset(event: DragEvent, id: string) {
+  event.dataTransfer?.setData('application/x-nightlight-preset', id)
   event.dataTransfer!.effectAllowed = 'copy'
 }
 
@@ -203,11 +242,31 @@ async function deleteRender(id: string) {
         <button v-for="category in templateCategories" :key="category" type="button" :class="{ active: templateCategory === category }" :aria-pressed="templateCategory === category" @click="templateCategory = category">{{ category }}</button>
       </div>
       <div class="m-template-rail">
-        <button v-for="template in visibleTemplates" :key="template.key" type="button" class="m-template-card" @click="addTemplate(template.key)">
-          <span class="template-art" :data-template="template.key" aria-hidden="true" />
-          <strong>{{ template.label }}</strong>
-          <small>{{ template.category }} · {{ template.defaultDurationSeconds }}s<template v-if="templateHasSound(template)"> · geluid</template></small>
-        </button>
+        <div v-for="template in visibleTemplates" :key="template.key" class="m-template-item">
+          <button type="button" class="m-template-card" @click="addTemplate(template.key)">
+            <span class="template-art" :data-template="template.key" aria-hidden="true">
+              <TemplateMotionPreview v-if="movingKey === template.key" :template-key="template.key" />
+            </span>
+            <strong>{{ template.label }}</strong>
+            <small>{{ template.category }} · {{ template.defaultDurationSeconds }}s<template v-if="templateHasSound(template)"> · geluid</template></small>
+          </button>
+          <button
+            type="button"
+            class="m-play"
+            :aria-label="movingKey === template.key ? `Voorbeeld van ${template.label} stoppen` : `Voorbeeld van ${template.label} afspelen`"
+            @click="move(movingKey === template.key ? null : template.key)"
+          ><Icon :name="movingKey === template.key ? 'lucide:pause' : 'lucide:play'" aria-hidden="true" /></button>
+        </div>
+      </div>
+      <div v-if="state.presets.length" class="template-group">
+        <h3>Mijn presets</h3>
+        <div v-for="preset in state.presets" :key="preset.id" class="preset-row">
+          <button type="button" class="preset-add" @click="addPreset(preset.id)">
+            <strong>{{ preset.name }}</strong>
+            <small>{{ MOTION_TEMPLATES[preset.settings.templateKey]?.label }}</small>
+          </button>
+          <button type="button" class="ghost" :aria-label="`Preset ${preset.name} verwijderen`" @click="deletePreset(preset.id, preset.name)"><Icon name="lucide:trash-2" aria-hidden="true" /></button>
+        </div>
       </div>
     </template>
 
@@ -268,6 +327,16 @@ async function deleteRender(id: string) {
         <h2>Motion-templates</h2>
       </header>
       <p class="hint">Sleep naar de Graphics-track of klik om toe te voegen bij de afspeelpositie. Tekst en stijl pas je aan in de inspector.</p>
+      <div v-if="state.presets.length" class="template-group">
+        <h3>Mijn presets</h3>
+        <div v-for="preset in state.presets" :key="preset.id" class="preset-row">
+          <button type="button" class="preset-add" draggable="true" @dragstart="dragPreset($event, preset.id)" @click="addPreset(preset.id)">
+            <strong>{{ preset.name }}</strong>
+            <small>{{ MOTION_TEMPLATES[preset.settings.templateKey]?.label }}</small>
+          </button>
+          <button type="button" class="ghost" title="Verwijderen" :aria-label="`Preset ${preset.name} verwijderen`" @click="deletePreset(preset.id, preset.name)"><Icon name="lucide:trash-2" aria-hidden="true" /></button>
+        </div>
+      </div>
       <div v-for="[category, templates] in templateGroups" :key="category" class="template-group">
         <h3>{{ category }}</h3>
         <button
@@ -279,8 +348,14 @@ async function deleteRender(id: string) {
           draggable="true"
           @dragstart="dragTemplate($event, template.key)"
           @click="editor.addTemplate(template.key)"
+          @mouseenter="hoverMove(template.key)"
+          @mouseleave="move(null)"
+          @focus="hoverMove(template.key)"
+          @blur="move(null)"
         >
-          <span class="template-art" :data-template="template.key" aria-hidden="true" />
+          <span class="template-art" :data-template="template.key" aria-hidden="true">
+            <TemplateMotionPreview v-if="movingKey === template.key" :template-key="template.key" />
+          </span>
           <span class="template-copy">
             <strong>{{ template.label }}</strong>
             <small>{{ template.description }}</small>
@@ -538,6 +613,7 @@ h3 {
 
 /* Real stills of each template, rendered by `npm run templates:previews`. */
 .template-art {
+  position: relative;
   display: block;
   aspect-ratio: 9 / 16;
   overflow: hidden;
@@ -567,6 +643,31 @@ h3 {
 .template-art[data-template="year-moment"] { background-image: url("/brand/templates/year-moment.webp"); }
 .template-art[data-template="year-change"] { background-image: url("/brand/templates/year-change.webp"); }
 .template-art[data-template="neon-outro"] { background-image: url("/brand/templates/neon-outro.webp"); }
+
+.preset-row {
+  display: flex;
+  gap: .4rem;
+}
+
+.preset-add {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .1rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: .5rem .65rem;
+  border: 1px solid var(--ve-border);
+  border-radius: 10px;
+  background: var(--ve-raised);
+  color: var(--ve-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.preset-add:hover { border-color: var(--ve-accent); }
+.preset-add strong { overflow: hidden; font-size: .85rem; text-overflow: ellipsis; white-space: nowrap; }
+.preset-add small { color: var(--ve-muted); font-size: .72rem; }
 
 .template-copy {
   display: flex;
@@ -833,20 +934,47 @@ h3 {
 
 .m-template-rail::-webkit-scrollbar { display: none; }
 
-.m-template-card {
-  display: flex;
+.m-template-item {
+  position: relative;
   flex: none;
-  flex-direction: column;
-  gap: .3rem;
   width: 28%;
   min-width: 96px;
   max-width: 118px;
+  scroll-snap-align: start;
+}
+
+.m-play {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.m-play > * {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .6);
+}
+
+.m-template-card {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  width: 100%;
   padding: 0;
   border: 0;
   background: none;
   color: var(--ve-text);
   text-align: left;
-  scroll-snap-align: start;
   cursor: pointer;
 }
 
