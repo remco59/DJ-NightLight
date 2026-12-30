@@ -9,7 +9,7 @@ import type { AudioClipItem, GraphicItem, VideoProject } from './video-project'
 import type { MotionTemplateKey } from './video-templates'
 
 /** Templates with several hits of their own that can follow the music. */
-export const BEAT_TEMPLATES: readonly MotionTemplateKey[] = ['hype-title', 'clip-recap', 'photo-drop']
+export const BEAT_TEMPLATES: readonly MotionTemplateKey[] = ['hype-title', 'clip-recap', 'photo-drop', 'year-reel']
 
 export type BeatGridLookup = (item: AudioClipItem) => BeatGrid | null
 

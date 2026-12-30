@@ -171,6 +171,7 @@ describe('motion templates', () => {
       'year-intro',
       'year-stats',
       'year-tour',
+      'year-reel',
       'year-moment',
       'year-change',
     ])

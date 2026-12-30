@@ -141,6 +141,36 @@ export function yearTourFrames(duration: number, count: number) {
   return Array.from({ length: count }, (_, index) => 14 + index * step)
 }
 
+/** Jaar Zwiep: how many landing moments the closing line stays in the middle. */
+const REEL_CLOSING_SLOTS = 3
+
+/**
+ * Jaar Zwiep: the frame each gig lands in the middle, plus the closing line when there is one.
+ * The first gigs hold twice as long as the last ones, so the reel speeds up. With music the
+ * rows land on beats, or on halves (or quarters) of beats when there are many gigs.
+ */
+export function yearReelFrames(duration: number, count: number, closing: boolean, beats: number[] = []) {
+  const needed = count + (closing ? REEL_CLOSING_SLOTS : 1)
+  // Moments a row may land on: the beats, split until every gig has one.
+  let marks = beats.filter(beat => beat < duration)
+  for (let split = 0; split < 2 && marks.length > 1 && marks.length < needed; split++) {
+    const period = marks[1]! - marks[0]!
+    marks = marks.flatMap((mark, index) => {
+      const half = Math.round((mark + (marks[index + 1] ?? mark + period)) / 2)
+      return half < duration ? [mark, half] : [mark]
+    })
+  }
+  if (marks.length < needed) {
+    const slots = Math.max(needed, Math.ceil(count * 1.4) + (closing ? REEL_CLOSING_SLOTS : 1))
+    marks = Array.from({ length: slots }, (_, index) => Math.round((index * duration) / slots))
+  }
+  const free = marks.length - (closing ? REEL_CLOSING_SLOTS : 0)
+  const base = Math.floor(free / Math.max(1, count))
+  const longer = free % Math.max(1, count)
+  const frames = Array.from({ length: count }, (_, index) => marks[index * base + Math.min(index, longer)]!)
+  return closing ? [...frames, marks[free]!] : frames
+}
+
 /** Jaarwisseling: the frame the new year locks in with a flash. */
 export function yearChangeAt(duration: number) {
   return Math.round(duration * 0.45)
@@ -258,6 +288,13 @@ const TEMPLATE_CUES: Record<MotionTemplateKey, (context: CueContext) => CueSpec[
     { sound: 'zap', frame: 12, volume: 0.6 },
     ...yearTourFrames(duration, listCount(props, 'gigs', 16)).map((frame): CueSpec => ({ sound: 'tick', frame, volume: 0.7 })),
   ],
+  'year-reel': ({ duration, props, beats }) => {
+    const gigs = listCount(props, 'gigs', 16)
+    const closing = Boolean(textProp(props, 'closing'))
+    return yearReelFrames(duration, gigs, closing, beats).map((frame, index): CueSpec => index < gigs
+      ? { sound: 'tick', frame, volume: 0.8 }
+      : { sound: 'punch', frame, volume: 0.8 })
+  },
   // The month slams into the ring at 8, then the ring's bolt strikes at 14.
   'year-moment': () => [
     { sound: 'punch', frame: 8, volume: 0.6 },
