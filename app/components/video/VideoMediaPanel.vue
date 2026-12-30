@@ -640,6 +640,7 @@ h3 {
 .template-art[data-template="year-intro"] { background-image: url("/brand/templates/year-intro.webp"); }
 .template-art[data-template="year-stats"] { background-image: url("/brand/templates/year-stats.webp"); }
 .template-art[data-template="year-tour"] { background-image: url("/brand/templates/year-tour.webp"); }
+.template-art[data-template="year-reel"] { background-image: url("/brand/templates/year-reel.webp"); }
 .template-art[data-template="year-moment"] { background-image: url("/brand/templates/year-moment.webp"); }
 .template-art[data-template="year-change"] { background-image: url("/brand/templates/year-change.webp"); }
 .template-art[data-template="neon-outro"] { background-image: url("/brand/templates/neon-outro.webp"); }

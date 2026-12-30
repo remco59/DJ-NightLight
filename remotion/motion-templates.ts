@@ -5,7 +5,7 @@ import type { GraphicItem, ProjectAssetMap } from '../shared/video-project'
 import type { LucideIconName } from '../shared/lucide-icons'
 import { MOTION_ACCENTS, countUp, highlightParts, iconProp, listProp, parseGigRow, parseStatRow, parseTourRow, selectProp, splitDate, splitTrack, textProp, type MotionTemplateKey } from '../shared/video-templates'
 import { FESTIVE_TUNING, festiveThemeOf as themeOf, logoOrnaments, ruleOrnaments, topOrnaments, type LogoOrnamentKind } from '../shared/festive-art'
-import { PHOTO_FALL, boltTransitionMid, clipRecapStarts, hypeTitleHits, photoDropLandings, photoDropPhotos, waitForItTiming, yearChangeAt, yearIntroLocks, yearStatFrames, yearTourFrames, type WaitForItKey } from '../shared/template-sounds'
+import { PHOTO_FALL, boltTransitionMid, clipRecapStarts, hypeTitleHits, photoDropLandings, photoDropPhotos, waitForItTiming, yearChangeAt, yearIntroLocks, yearReelFrames, yearStatFrames, yearTourFrames, type WaitForItKey } from '../shared/template-sounds'
 import { centredWidth, isTall, safeInsets } from '../shared/template-layout'
 import { TEMPLATE_FPS, toProjectFrames } from '../shared/template-time'
 import { fitLines, fitSize, textEms, wrapText } from '../shared/text-fit'
@@ -2174,6 +2174,87 @@ const YearTour: React.FC<TemplateRenderProps> = ({ item, frame, width, height })
   )
 }
 
+/** Jaar Zwiep: frames a row needs to whip to its place, half of them before it lands. */
+const REEL_MOVE = 6
+/** Jaar Zwiep: blur along the movement, as a share of the distance covered per frame. */
+const REEL_BLUR = 0.24
+
+const YearReel: React.FC<TemplateRenderProps> = ({ item, frame, width, height, beats }) => {
+  const colors = colorsFor(item)
+  const props = item.templateProps
+  const landscape = width > height
+  const safe = safeInsets(width, height)
+  const headline = textProp(props, 'headline')
+  const closing = textProp(props, 'closing')
+  const gigs = listProp(props, 'gigs').filter(Boolean).slice(0, 16).map(parseTourRow)
+  const rows = closing ? [...gigs, { date: '', title: closing, place: '' }] : gigs
+  const starts = yearReelFrames(item.duration, gigs.length, Boolean(closing), beats)
+  const padding = isTall(width, height) ? safe : { top: landscape ? 40 : safe.top - 60, bottom: landscape ? 40 : safe.bottom - 20 }
+  const headWidth = Math.min(width - 60, landscape ? 560 : 900)
+  const headHeight = headline ? headWidth * 0.3 : 0
+  const space = height - padding.top - padding.bottom - headHeight
+  const rowHeight = Math.min(330, space / 2.6)
+  const rowWidth = centredWidth(width, height)
+  // Which row is in the middle: whole numbers are rows at rest, in between they whip past.
+  const positionAt = (at: number) => starts.reduce((position, start, index) => {
+    const from = Math.max(0, start - REEL_MOVE / 2)
+    const t = interpolate(at, [from, from + REEL_MOVE], [0, 1], clamp)
+    return position + (index ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3)
+  }, -1)
+  const position = positionAt(frame)
+  const speed = Math.min(1, position - positionAt(Math.max(0, frame - 1)))
+  // Motion blur follows the direction of travel, so the letters smear downwards but keep their width.
+  const smear = Math.round(speed * rowHeight * REEL_BLUR * 10) / 10
+  const blurId = `reel-blur-${item.id}`
+  const reel = rows.map((row, index) => {
+    // Later gigs wait above the frame, so everything travels from top to bottom.
+    const offset = position - index
+    const distance = Math.abs(offset)
+    if (distance > 2.6) return null
+    const isClosing = index === gigs.length
+    const focus = Math.max(0, 1 - distance)
+    // The closing line may take two lines; a gig keeps one, so its rows stay in place.
+    const title = fitLines(row.title, rowWidth, rowHeight * 0.36, isClosing ? 2 : 1, { extra: LEAN })
+    return h(
+      'div',
+      {
+        key: index,
+        style: {
+          position: 'absolute',
+          top: '50%',
+          left: 0,
+          right: 0,
+          height: rowHeight,
+          marginTop: -rowHeight / 2,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: interpolate(distance, [0, 1, 2.6], [1, 0.42, 0], clamp),
+          transform: `translateY(${offset * rowHeight}px) scale(${0.72 + focus * 0.28}, ${(0.72 + focus * 0.28) * (1 + speed * 0.25)})`,
+        },
+      },
+      row.date ? h('div', { style: { ...gradientText(colors, 18), fontSize: rowHeight * 0.24, lineHeight: 1.05, whiteSpace: 'nowrap' } }, row.date) : null,
+      title.lines.map((line, part) => h('div', { key: part, style: { ...(isClosing ? gradientText(colors, 24) : { ...display, textShadow: glow(colors, 26) }), fontSize: title.size, lineHeight: 1.1, whiteSpace: 'nowrap' } }, line)),
+      row.place ? h('div', { style: { ...body, fontSize: Math.max(TYPE.support, rowHeight * 0.15), fontWeight: 700, lineHeight: 1.2, color: colors.soft, whiteSpace: 'nowrap', textShadow: '0 4px 18px rgba(0,0,0,.8)' } }, row.place) : null,
+    )
+  })
+  const edges = 'linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)'
+  return h(
+    AbsoluteFill,
+    { style: { padding: `${padding.top}px 0 ${padding.bottom}px`, alignItems: 'center' } },
+    headline
+      ? h(RuleFrame, { colors, width: headWidth, frame, seed: `reel-rules-${item.id}`, bolt: false, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) })
+      : null,
+    h('div', { style: { position: 'relative', flex: 1, alignSelf: 'stretch', overflow: 'hidden', WebkitMaskImage: edges, maskImage: edges } },
+      smear > 0.5
+        ? h('svg', { width: 0, height: 0, style: { position: 'absolute' } },
+            h('filter', { id: blurId, x: '-5%', y: '-5%', width: '110%', height: '110%', colorInterpolationFilters: 'sRGB' }, h('feGaussianBlur', { stdDeviation: `0 ${smear}` })))
+        : null,
+      h('div', { style: { position: 'absolute', inset: 0, filter: smear > 0.5 ? `url(#${blurId})` : undefined } }, reel)),
+  )
+}
+
 const YearMoment: React.FC<TemplateRenderProps> = ({ item, frame, width, height }) => {
   const colors = colorsFor(item)
   const props = item.templateProps
@@ -2273,6 +2354,7 @@ export const MOTION_TEMPLATE_COMPONENTS: Record<MotionTemplateKey, React.FC<Temp
   'year-intro': YearIntro,
   'year-stats': YearStats,
   'year-tour': YearTour,
+  'year-reel': YearReel,
   'year-moment': YearMoment,
   'year-change': YearChange,
 }

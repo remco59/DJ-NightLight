@@ -12,6 +12,7 @@ import {
   templateHasSound,
   waitForItTiming,
   yearChangeAt,
+  yearReelFrames,
   yearTourFrames,
 } from '../shared/template-sounds'
 import { createGraphicItem, createVideoProject, parseVideoProject, type GraphicItem } from '../shared/video-project'
@@ -123,6 +124,30 @@ describe('graphic sound cues', () => {
     expect(frames(graphic('year-change', { ...silent, duration: 150 }))).toEqual([['punch', 4], ['impact', yearChangeAt(150)], ['zap', yearChangeAt(150)]])
     // A full list still leaves time to read the last gig.
     expect(yearTourFrames(180, 16).at(-1)).toBeLessThan(180 * 0.6)
+  })
+
+  it('whips the year reel past on the beat, faster towards the end', () => {
+    // 12 beats at 128 BPM: sixteen gigs and a closing line need half beats.
+    const beats = Array.from({ length: 12 }, (_, index) => Math.round(index * 14.0625))
+    const landings = yearReelFrames(168, 16, true, beats)
+    const halves = beats.flatMap((beat, index) => [beat, Math.round((beat + (beats[index + 1] ?? beat + 14)) / 2)])
+    expect(landings).toHaveLength(17)
+    expect(landings[0]).toBe(0)
+    expect(landings.every(frame => halves.includes(frame))).toBe(true)
+    expect(landings[1]).toBe(14)
+    expect(landings[15]! - landings[14]!).toBeLessThanOrEqual(8)
+    expect(168 - landings[16]!).toBeGreaterThanOrEqual(20)
+    // Without music, and for any number of gigs, every row gets its own moment within the item.
+    for (const duration of [60, 168, 300]) {
+      for (let count = 1; count <= 16; count++) {
+        const frames = yearReelFrames(duration, count, count % 2 === 0)
+        expect(new Set(frames).size).toBe(frames.length)
+        expect(frames.at(-1)!).toBeLessThan(duration)
+      }
+    }
+    expect(yearReelFrames(168, 0, false)).toEqual([])
+    const item = graphic('year-reel', { duration: 168, entrance: 'none', exit: 'none', beat: { bpm: 128, offset: 0 }, templateProps: { headline: 'TOUR', gigs: ['1 JAN | A', '2 JAN | B'], closing: 'EINDE' } })
+    expect(frames(item).map(([sound]) => sound)).toEqual(['tick', 'tick', 'punch'])
   })
 
   it('ends the Wait For It lower third in a hard cut unless a flash is chosen', () => {

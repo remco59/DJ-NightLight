@@ -66,7 +66,8 @@ async function main() {
     )
     // The Bolt Transition flashes white at its midpoint; show the bolt as it strikes instead.
     // Photo Drop flashes on every landing; wait until the last photo has settled.
-    const frame = key === 'bolt-transition' ? boltTransitionMid(item.duration) + 5 : key === 'photo-drop' ? 74 : settled
+    // Jaar Zwiep keeps moving; take a frame where a gig rests in the middle.
+    const frame = key === 'bolt-transition' ? boltTransitionMid(item.duration) + 5 : key === 'photo-drop' ? 74 : key === 'year-reel' ? 60 : settled
     const inputProps = { project, assets }
     const composition = await selectComposition({ serveUrl, id: 'NightLightProject', inputProps, ...browser })
     const png = resolve(OUTPUT_DIR, `${key}.png`)
