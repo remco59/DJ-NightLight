@@ -2176,6 +2176,8 @@ const YearTour: React.FC<TemplateRenderProps> = ({ item, frame, width, height })
 
 /** Jaar Zwiep: frames a row needs to whip to its place, half of them before it lands. */
 const REEL_MOVE = 6
+/** Jaar Zwiep: blur along the movement, as a share of the distance covered per frame. */
+const REEL_BLUR = 0.24
 
 const YearReel: React.FC<TemplateRenderProps> = ({ item, frame, width, height, beats }) => {
   const colors = colorsFor(item)
@@ -2201,6 +2203,9 @@ const YearReel: React.FC<TemplateRenderProps> = ({ item, frame, width, height, b
   }, -1)
   const position = positionAt(frame)
   const speed = Math.min(1, position - positionAt(Math.max(0, frame - 1)))
+  // Motion blur follows the direction of travel, so the letters smear downwards but keep their width.
+  const smear = Math.round(speed * rowHeight * REEL_BLUR * 10) / 10
+  const blurId = `reel-blur-${item.id}`
   const reel = rows.map((row, index) => {
     // Later gigs wait above the frame, so everything travels from top to bottom.
     const offset = position - index
@@ -2226,8 +2231,7 @@ const YearReel: React.FC<TemplateRenderProps> = ({ item, frame, width, height, b
           alignItems: 'center',
           justifyContent: 'center',
           opacity: interpolate(distance, [0, 1, 2.6], [1, 0.42, 0], clamp),
-          transform: `translateY(${offset * rowHeight}px) scale(${0.72 + focus * 0.28}, ${(0.72 + focus * 0.28) * (1 + speed * 0.35)})`,
-          filter: speed > 0.05 ? `blur(${speed * 7}px)` : undefined,
+          transform: `translateY(${offset * rowHeight}px) scale(${0.72 + focus * 0.28}, ${(0.72 + focus * 0.28) * (1 + speed * 0.25)})`,
         },
       },
       row.date ? h('div', { style: { ...gradientText(colors, 18), fontSize: rowHeight * 0.24, lineHeight: 1.05, whiteSpace: 'nowrap' } }, row.date) : null,
@@ -2242,7 +2246,12 @@ const YearReel: React.FC<TemplateRenderProps> = ({ item, frame, width, height, b
     headline
       ? h(RuleFrame, { colors, width: headWidth, frame, seed: `reel-rules-${item.id}`, bolt: false, content: band => bandText(colors, band, headline, reveal(frame, 4, 12)) })
       : null,
-    h('div', { style: { position: 'relative', flex: 1, alignSelf: 'stretch', overflow: 'hidden', WebkitMaskImage: edges, maskImage: edges } }, reel),
+    h('div', { style: { position: 'relative', flex: 1, alignSelf: 'stretch', overflow: 'hidden', WebkitMaskImage: edges, maskImage: edges } },
+      smear > 0.5
+        ? h('svg', { width: 0, height: 0, style: { position: 'absolute' } },
+            h('filter', { id: blurId, x: '-5%', y: '-5%', width: '110%', height: '110%', colorInterpolationFilters: 'sRGB' }, h('feGaussianBlur', { stdDeviation: `0 ${smear}` })))
+        : null,
+      h('div', { style: { position: 'absolute', inset: 0, filter: smear > 0.5 ? `url(#${blurId})` : undefined } }, reel)),
   )
 }
 
