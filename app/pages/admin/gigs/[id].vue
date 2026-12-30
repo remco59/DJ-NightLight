@@ -3,6 +3,7 @@ import { apiErrorMessage } from '~/utils/api-error'
 import { gigDisplayTitle } from '~~/shared/gig-title'
 import { FOLLOW_UP_CHOICES, leadFollowUp, leadFollowUpHint } from '~~/shared/lead-followup'
 import { todayInAmsterdam } from '~~/shared/dates'
+import { isFreeGig } from '~~/shared/gig-billing'
 import { nightDate, nightNote } from '~~/shared/night-date'
 import type { ExpenseRow } from '~/components/admin/ExpenseDialog.vue'
 import { quoteDisplayStatus, type QuoteStatus } from '~~/shared/quote'
@@ -140,7 +141,9 @@ const portalSummary=computed(()=>{
 
 // Invoiced and paid outside NightLight: only a mark on the gig, so no invoice, email or VAT.
 const settledExternally=computed(()=>Boolean(data.value?.gig.settledExternallyAt)&&!liveInvoices.value.length)
-const canSettleExternally=computed(()=>canEdit.value&&data.value?.gig.status==='booked'&&!liveInvoices.value.length)
+// A fee of 0 leaves nothing to invoice, unless the client accepted a quote.
+const noFee=computed(()=>isFreeGig(data.value?.gig.fee)&&!liveInvoices.value.length&&!acceptedQuote.value)
+const canSettleExternally=computed(()=>canEdit.value&&data.value?.gig.status==='booked'&&!liveInvoices.value.length&&(settledExternally.value||!noFee.value))
 const settling=ref(false)
 async function setSettledExternally(settled:boolean){
   settling.value=true;message.value=''
@@ -177,6 +180,7 @@ const paidInvoices=computed(()=>liveInvoices.value.filter(invoice=>invoice.statu
 const invoiceSummary=computed(()=>{
   const count=liveInvoices.value.length
   if(settledExternally.value)return 'Buiten NightLight afgerekend'
+  if(noFee.value)return 'Geen fee, geen factuur nodig'
   return count?`${count} ${count===1?'factuur':'facturen'} · ${money(invoiceTotals.value.open,currency.value)} openstaand`:'Nog geen factuur'
 })
 
@@ -191,6 +195,7 @@ const nextStep=computed<NextStep|null>(()=>{
   const open=invoices.find(invoice=>invoice.status==='finalized'&&invoice.paymentStatus!=='paid')
   const quoteToInvoice=acceptedQuote.value&&!acceptedQuote.value.invoiceId?acceptedQuote.value:null
   if(settledExternally.value)return {title:'Alles staat klaar',hint:'Geboekt en buiten NightLight afgerekend.'}
+  if(noFee.value)return {title:'Alles staat klaar',hint:'Geboekt zonder fee, dus een factuur is niet nodig.'}
   if(!invoices.length&&quoteToInvoice)return {title:'Factuur maken',hint:'De klant is akkoord met de offerte.',action:'Factuur maken uit offerte',run:()=>createInvoiceFromQuote(quoteToInvoice.id)}
   if(!invoices.length)return {title:'Factuur maken',hint:'Er zijn nog geen facturen voor deze gig.',action:'Factuur aanmaken',run:createInvoice}
   if(draft)return {title:'Factuur afronden',hint:'De conceptfactuur is nog niet verstuurd.',action:'Factuur openen',to:`/admin/invoices/${draft.id}`}
@@ -233,7 +238,7 @@ async function cancelGig(){
 const stages=computed(()=>{
   const gig=data.value?.gig;if(!gig||(gig.status!=='lead'&&gig.status!=='booked'))return []
   const contractDone=submissionData.value?.status==='submitted'
-  const paid=settledExternally.value||liveInvoices.value.length>0&&liveInvoices.value.every(invoice=>invoice.paymentStatus==='paid')
+  const paid=settledExternally.value||noFee.value||liveInvoices.value.length>0&&liveInvoices.value.every(invoice=>invoice.paymentStatus==='paid')
   const list=[
     {key:'booked',label:'Geboekt',icon:'lucide:check',done:gig.status==='booked'},
     {key:'contract',label:'Contract',icon:'lucide:file-text',done:contractDone},
@@ -530,12 +535,13 @@ useSeoMeta({title:()=>`${data.value?.gig.displayTitle||'Gig'} — DJ NightLight`
 <section class="card">
   <header class="card-head"><Icon name="lucide:file-text" class="lead-icon" aria-hidden="true" /><h2>Facturen</h2></header>
   <p v-if="settledExternally" class="empty">Buiten NightLight gefactureerd en betaald. Telt niet mee in de btw-aangifte.</p>
+  <p v-else-if="noFee" class="empty">De fee is € 0, dus een factuur is niet nodig.</p>
   <p v-else-if="!data.invoices.length" class="empty">Nog geen facturen voor deze gig.</p>
   <NuxtLink v-for="invoice in data.invoices" :key="invoice.id" :to="`/admin/invoices/${invoice.id}`" class="invoice-row">
     <span class="invoice-main"><strong>{{invoice.invoiceNumber||'Conceptfactuur'}}</strong><small>{{invoice.status==='draft'?'Concept':`Uitgegeven ${invoiceDate(invoice.issueDate)} · vervalt ${invoiceDate(invoice.dueDate)}`}}</small><span class="invoice-statuses"><AdminStatusChip v-if="invoice.status==='finalized'" kind="payment" :status="invoice.paymentStatus" :provider="invoice.paymentProvider" /><AdminStatusChip v-else kind="invoice" :status="invoice.status" /><small class="stripe-state" :data-state="invoice.stripeStatus||invoice.paymentStatus">{{stripeLabel(invoice)}}</small></span></span>
     <strong class="invoice-total">{{money(invoice.totalCents,invoice.currency)}}</strong><Icon name="lucide:chevron-right" class="chev" aria-hidden="true" />
   </NuxtLink>
-  <button v-if="canEdit&&!settledExternally" type="button" :class="data.invoices.length?'outline wide-button':'primary wide-button'" @click="createInvoice">Factuur aanmaken</button>
+  <button v-if="canEdit&&!settledExternally" type="button" :class="data.invoices.length||noFee?'outline wide-button':'primary wide-button'" @click="createInvoice">Factuur aanmaken</button>
   <button v-if="canSettleExternally" type="button" class="outline wide-button" :disabled="settling" @click="setSettledExternally(!settledExternally)">{{settledExternally?'Afgerekend ongedaan maken':'Buiten NightLight afgerekend'}}</button>
 </section>
 

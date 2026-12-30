@@ -11,6 +11,7 @@ export type GigBillingState =
   | 'invoice_open'
   | 'invoice_draft'
   | 'to_invoice'
+  | 'no_fee'
   | 'deposit_paid'
   | 'quote_accepted'
   | 'quote_sent'
@@ -28,6 +29,7 @@ export const gigBillingLabels: Record<GigBillingState, string> = {
   invoice_open: 'Factuur open',
   invoice_draft: 'Factuurconcept',
   to_invoice: 'Nog factureren',
+  no_fee: 'Geen fee',
   deposit_paid: 'Aanbetaald',
   quote_accepted: 'Offerte akkoord',
   quote_sent: 'Offerte verstuurd',
@@ -44,6 +46,7 @@ export const gigBillingTones: Record<GigBillingState, GigBillingTone> = {
   invoice_open: 'warning',
   invoice_draft: 'neutral',
   to_invoice: 'warning',
+  no_fee: 'neutral',
   deposit_paid: 'info',
   quote_accepted: 'info',
   quote_sent: 'info',
@@ -59,8 +62,15 @@ export type GigBillingInput = {
   gigPassed: boolean
   /** Invoiced and paid outside NightLight. An invoice in NightLight still wins. */
   settledExternally?: boolean
+  /** Decimal string from the gig. '0.00' means played for free, null means not filled in yet. */
+  fee?: string | null
   quotes: { status: 'draft' | 'sent' | 'accepted' | 'declined' | 'void', validUntil: string, reservationPaidAt: Date | string | null, createdAt: Date | string }[]
   invoices: { status: 'draft' | 'finalized' | 'void', paymentStatus: 'unpaid' | 'pending' | 'paid' | 'failed', dueDate: string }[]
+}
+
+/** A fee of exactly 0: agreed to play for free. An empty fee is unknown, not free. */
+export function isFreeGig(fee: string | null | undefined): boolean {
+  return Boolean(fee?.trim()) && Number(fee) === 0
 }
 
 /** Returns null when there is nothing worth showing (a declined or cancelled gig without paperwork). */
@@ -77,7 +87,8 @@ export function gigBillingState(input: GigBillingInput, today: string): GigBilli
 
   const inactive = input.gigStatus === 'declined' || input.gigStatus === 'cancelled'
   if (!inactive && input.settledExternally) return 'settled_externally'
-  if (!inactive && input.gigStatus === 'booked' && input.gigPassed) return 'to_invoice'
+  const free = isFreeGig(input.fee)
+  if (!inactive && input.gigStatus === 'booked' && input.gigPassed && !free) return 'to_invoice'
 
   const quotes = input.quotes
     .filter(quote => quote.status !== 'void')
@@ -86,6 +97,8 @@ export function gigBillingState(input: GigBillingInput, today: string): GigBilli
   const quote = accepted ?? quotes[0]
 
   if (inactive) return null
+  // Nothing to invoice for a free gig. An accepted quote still shows, since that is a price the client agreed to.
+  if (free && input.gigStatus === 'booked' && !accepted && (input.gigPassed || !quote)) return 'no_fee'
   if (!quote) return 'none'
   if (quote.status === 'accepted') return quote.reservationPaidAt ? 'deposit_paid' : 'quote_accepted'
   if (quote.status === 'sent') return quote.validUntil < today ? 'quote_expired' : 'quote_sent'
