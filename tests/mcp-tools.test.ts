@@ -49,6 +49,14 @@ describe('MCP tools', () => {
     expect(text(result)).not.toContain('secret')
   })
 
+  it('marks a gig as settled outside NightLight through its own route', async () => {
+    const api = vi.fn(async () => ({ gig: { id: gigId } }))
+    const { client, onWrite } = await connect('write', api)
+    await client.callTool({ name: 'set_gig_settled_externally', arguments: { id: gigId, settled: true } })
+    expect(api).toHaveBeenCalledWith('PUT', `/api/admin/gigs/${gigId}/external-settlement`, { body: { settled: true } })
+    expect(onWrite).toHaveBeenCalledWith('set_gig_settled_externally')
+  })
+
   it('creates a lead by default and audits the write', async () => {
     const api = vi.fn(async () => ({ gig: { id: gigId } }))
     const { client, onWrite } = await connect('write', api)

@@ -45,6 +45,14 @@ describe('gigBillingState', () => {
     expect(gigBillingState({ ...base, gigStatus: 'lead', gigPassed: true }, today)).toBe('none')
   })
 
+  it('counts a gig that was settled outside NightLight as done, unless it has an invoice here', () => {
+    const settled = { ...base, gigPassed: true, settledExternally: true }
+    expect(gigBillingState(settled, today)).toBe('settled_externally')
+    expect(gigBillingState({ ...settled, invoices: [invoice('void')] }, today)).toBe('settled_externally')
+    expect(gigBillingState({ ...settled, invoices: [invoice('finalized')] }, today)).toBe('invoice_open')
+    expect(gigBillingState({ ...settled, gigStatus: 'cancelled' }, today)).toBeNull()
+  })
+
   it('stays quiet for declined or cancelled gigs without an invoice', () => {
     expect(gigBillingState({ ...base, gigStatus: 'cancelled', quotes: [quote('sent')] }, today)).toBeNull()
     expect(gigBillingState({ ...base, gigStatus: 'declined' }, today)).toBeNull()

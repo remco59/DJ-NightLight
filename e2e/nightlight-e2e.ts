@@ -697,6 +697,16 @@ async function main() {
   assert.equal(submitted.questionnaire.answers.sound_details, undefined, 'Answers to hidden questions are not kept')
   assert.equal(submitted.questionnaire.answers.celebrant, 'Sanne, 30')
 
+  log('settle a gig outside NightLight without an invoice')
+  const settlementPath = `/api/admin/gigs/${privateLead.id}/external-settlement`
+  const settledBilling = async () => (await json<{ gigs: Array<{ id: string, billing: string | null }> }>(await request('/api/admin/gigs'))).gigs.find(gig => gig.id === privateLead.id)?.billing
+  await json(await request(settlementPath, { method: 'PUT', body: { settled: true } }))
+  assert.equal(await settledBilling(), 'settled_externally')
+  await json(await request(`/api/admin/gigs/${privateLead.id}/invoice`, { method: 'POST' }), 409)
+  await json(await request(settlementPath, { method: 'PUT', body: { settled: false } }))
+  assert.notEqual(await settledBilling(), 'settled_externally')
+  await json(await request(`/api/admin/gigs/${reservationGig.id}/external-settlement`, { method: 'PUT', body: { settled: true } }), 409)
+
   log('critical E2E workflows passed')
 }
 
