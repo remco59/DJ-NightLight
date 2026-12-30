@@ -124,6 +124,8 @@ export const activityActionLabels: Labels = {
   portal_invitation_resent: 'Portaaluitnodiging opnieuw verstuurd',
   portal_submission_completed: 'Portaalformulier ingediend',
   lead_contacted: 'Gereageerd op aanvraag',
+  settled_externally: 'Buiten NightLight afgerekend',
+  external_settlement_undone: 'Afgerekend ongedaan gemaakt',
   quote_created: 'Offerte aangemaakt',
   quote_sent: 'Offerte verstuurd',
   quote_accepted: 'Offerte geaccepteerd',

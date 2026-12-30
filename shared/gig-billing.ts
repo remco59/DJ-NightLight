@@ -6,6 +6,7 @@
 
 export type GigBillingState =
   | 'paid'
+  | 'settled_externally'
   | 'invoice_overdue'
   | 'invoice_open'
   | 'invoice_draft'
@@ -22,6 +23,7 @@ export type GigBillingTone = 'neutral' | 'info' | 'success' | 'warning' | 'dange
 
 export const gigBillingLabels: Record<GigBillingState, string> = {
   paid: 'Betaald',
+  settled_externally: 'Elders afgerekend',
   invoice_overdue: 'Factuur verlopen',
   invoice_open: 'Factuur open',
   invoice_draft: 'Factuurconcept',
@@ -37,6 +39,7 @@ export const gigBillingLabels: Record<GigBillingState, string> = {
 
 export const gigBillingTones: Record<GigBillingState, GigBillingTone> = {
   paid: 'success',
+  settled_externally: 'success',
   invoice_overdue: 'danger',
   invoice_open: 'warning',
   invoice_draft: 'neutral',
@@ -54,6 +57,8 @@ export type GigBillingInput = {
   gigStatus: 'lead' | 'booked' | 'declined' | 'cancelled'
   /** The gig has taken place (its start lies before today). */
   gigPassed: boolean
+  /** Invoiced and paid outside NightLight. An invoice in NightLight still wins. */
+  settledExternally?: boolean
   quotes: { status: 'draft' | 'sent' | 'accepted' | 'declined' | 'void', validUntil: string, reservationPaidAt: Date | string | null, createdAt: Date | string }[]
   invoices: { status: 'draft' | 'finalized' | 'void', paymentStatus: 'unpaid' | 'pending' | 'paid' | 'failed', dueDate: string }[]
 }
@@ -71,6 +76,7 @@ export function gigBillingState(input: GigBillingInput, today: string): GigBilli
   }
 
   const inactive = input.gigStatus === 'declined' || input.gigStatus === 'cancelled'
+  if (!inactive && input.settledExternally) return 'settled_externally'
   if (!inactive && input.gigStatus === 'booked' && input.gigPassed) return 'to_invoice'
 
   const quotes = input.quotes

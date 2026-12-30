@@ -22,7 +22,7 @@ type VenueOption={id:string;name:string;city:string|null}
 type DjOption={id:string;name:string;email:string}
 type Contact={id?:string;name:string;role:string|null;email:string|null;phone:string|null;notes:string|null}
 type Timeline={id?:string;time:string|null;title:string;description:string|null;ordering?:number}
-type Gig={createdAt:string;updatedAt:string;lastContactedAt:string|null;followUpAt:string|null;id:string;title:string|null;displayTitle:string;eventType:string|null;clientId:string|null;venueId:string|null;assignedUserId:string|null;status:Status;startsAt:string|null;endsAt:string|null;loadInAt:string|null;fee:string|null;currency:string;publicVisibility:boolean;publicTitle:string|null;publicDescription:string|null;internalNotes:string|null;source:string|null;clientFirstName:string|null;clientLastName:string|null;clientCompanyName:string|null;venueName:string|null;venueAddress:string|null;venueCity:string|null}
+type Gig={createdAt:string;updatedAt:string;lastContactedAt:string|null;followUpAt:string|null;settledExternallyAt:string|null;id:string;title:string|null;displayTitle:string;eventType:string|null;clientId:string|null;venueId:string|null;assignedUserId:string|null;status:Status;startsAt:string|null;endsAt:string|null;loadInAt:string|null;fee:string|null;currency:string;publicVisibility:boolean;publicTitle:string|null;publicDescription:string|null;internalNotes:string|null;source:string|null;clientFirstName:string|null;clientLastName:string|null;clientCompanyName:string|null;venueName:string|null;venueAddress:string|null;venueCity:string|null}
 type Activity={id:string;action:string;metadata:Record<string,unknown>|null;createdAt:string;actorName:string|null;actorEmail:string|null}
 type InvoiceSummary={id:string;invoiceNumber:string|null;status:'draft'|'finalized'|'void';paymentStatus:'unpaid'|'pending'|'paid'|'failed';issueDate:string;dueDate:string;currency:string;totalCents:number;subtotalCents:number;finalizedAt:string|null;paymentProvider:string|null;stripeSessionId:string|null;stripePaymentIntentId:string|null;stripeStatus:'pending'|'succeeded'|'failed'|'cancelled'|'expired'|null;paidAt:string|null;paymentFailureCode:string|null}
 type QuoteSummary={id:string;quoteNumber:string|null;status:QuoteStatus;validUntil:string;currency:string;totalCents:number;sentAt:string|null;acceptedAt:string|null;acceptedName:string|null;invoiceId:string|null}
@@ -138,6 +138,16 @@ const portalSummary=computed(()=>{
   return {state:link.state,text:labelFor(portalLinkStateLabels,link.state)}
 })
 
+// Invoiced and paid outside NightLight: only a mark on the gig, so no invoice, email or VAT.
+const settledExternally=computed(()=>Boolean(data.value?.gig.settledExternallyAt)&&!liveInvoices.value.length)
+const canSettleExternally=computed(()=>canEdit.value&&data.value?.gig.status==='booked'&&!liveInvoices.value.length)
+const settling=ref(false)
+async function setSettledExternally(settled:boolean){
+  settling.value=true;message.value=''
+  try{await $fetch(`/api/admin/gigs/${id}/external-settlement`,{method:'PUT',body:{settled}});await refresh();message.value=settled?'Gig staat als buiten NightLight afgerekend.':'De gig staat weer open om te factureren.'}
+  catch(error:unknown){message.value=apiErrorMessage(error,'Afrekening bijwerken is niet gelukt.')}
+  finally{settling.value=false}
+}
 const liveInvoices=computed(()=>(data.value?.invoices||[]).filter(invoice=>invoice.status!=='void'))
 // Quotes: a sent quote past its date counts as expired. Only one quote can be in progress at a time.
 const quoteList=computed(()=>(data.value?.quotes||[]).map(quote=>({...quote,display:quoteDisplayStatus(quote,todayInAmsterdam())})))
@@ -166,6 +176,7 @@ const invoiceTotals=computed(()=>{
 const paidInvoices=computed(()=>liveInvoices.value.filter(invoice=>invoice.status==='finalized'&&invoice.paymentStatus==='paid'))
 const invoiceSummary=computed(()=>{
   const count=liveInvoices.value.length
+  if(settledExternally.value)return 'Buiten NightLight afgerekend'
   return count?`${count} ${count===1?'factuur':'facturen'} · ${money(invoiceTotals.value.open,currency.value)} openstaand`:'Nog geen factuur'
 })
 
@@ -179,6 +190,7 @@ const nextStep=computed<NextStep|null>(()=>{
   const draft=invoices.find(invoice=>invoice.status==='draft')
   const open=invoices.find(invoice=>invoice.status==='finalized'&&invoice.paymentStatus!=='paid')
   const quoteToInvoice=acceptedQuote.value&&!acceptedQuote.value.invoiceId?acceptedQuote.value:null
+  if(settledExternally.value)return {title:'Alles staat klaar',hint:'Geboekt en buiten NightLight afgerekend.'}
   if(!invoices.length&&quoteToInvoice)return {title:'Factuur maken',hint:'De klant is akkoord met de offerte.',action:'Factuur maken uit offerte',run:()=>createInvoiceFromQuote(quoteToInvoice.id)}
   if(!invoices.length)return {title:'Factuur maken',hint:'Er zijn nog geen facturen voor deze gig.',action:'Factuur aanmaken',run:createInvoice}
   if(draft)return {title:'Factuur afronden',hint:'De conceptfactuur is nog niet verstuurd.',action:'Factuur openen',to:`/admin/invoices/${draft.id}`}
@@ -221,7 +233,7 @@ async function cancelGig(){
 const stages=computed(()=>{
   const gig=data.value?.gig;if(!gig||(gig.status!=='lead'&&gig.status!=='booked'))return []
   const contractDone=submissionData.value?.status==='submitted'
-  const paid=liveInvoices.value.length>0&&liveInvoices.value.every(invoice=>invoice.paymentStatus==='paid')
+  const paid=settledExternally.value||liveInvoices.value.length>0&&liveInvoices.value.every(invoice=>invoice.paymentStatus==='paid')
   const list=[
     {key:'booked',label:'Geboekt',icon:'lucide:check',done:gig.status==='booked'},
     {key:'contract',label:'Contract',icon:'lucide:file-text',done:contractDone},
@@ -510,19 +522,21 @@ useSeoMeta({title:()=>`${data.value?.gig.displayTitle||'Gig'} — DJ NightLight`
       <span class="invoice-main"><strong>{{quote.quoteNumber||'Conceptofferte'}}</strong><small>{{quote.status==='draft'?'Concept':quote.acceptedAt?`Akkoord van ${quote.acceptedName||'de klant'} · ${longDate(quote.acceptedAt)}`:`Geldig tot ${invoiceDate(quote.validUntil)}`}}</small><span class="invoice-statuses"><AdminStatusChip kind="quote" :status="quote.display" /></span></span>
       <strong class="invoice-total">{{money(quote.totalCents,quote.currency)}}</strong><Icon name="lucide:chevron-right" class="chev" aria-hidden="true" />
     </NuxtLink>
-    <button v-if="quote.status==='accepted'&&!quote.invoiceId&&canEdit" type="button" class="primary wide-button" :disabled="quoteBusy" @click="createInvoiceFromQuote(quote.id)">Factuur maken uit offerte</button>
+    <button v-if="quote.status==='accepted'&&!quote.invoiceId&&canEdit&&!settledExternally" type="button" class="primary wide-button" :disabled="quoteBusy" @click="createInvoiceFromQuote(quote.id)">Factuur maken uit offerte</button>
   </div>
   <button v-if="canEdit&&!openQuote&&!acceptedQuote" type="button" :class="quoteList.length?'outline wide-button':'primary wide-button'" :disabled="quoteBusy" @click="createQuote">Offerte maken</button>
 </section>
 
 <section class="card">
   <header class="card-head"><Icon name="lucide:file-text" class="lead-icon" aria-hidden="true" /><h2>Facturen</h2></header>
-  <p v-if="!data.invoices.length" class="empty">Nog geen facturen voor deze gig.</p>
+  <p v-if="settledExternally" class="empty">Buiten NightLight gefactureerd en betaald. Telt niet mee in de btw-aangifte.</p>
+  <p v-else-if="!data.invoices.length" class="empty">Nog geen facturen voor deze gig.</p>
   <NuxtLink v-for="invoice in data.invoices" :key="invoice.id" :to="`/admin/invoices/${invoice.id}`" class="invoice-row">
     <span class="invoice-main"><strong>{{invoice.invoiceNumber||'Conceptfactuur'}}</strong><small>{{invoice.status==='draft'?'Concept':`Uitgegeven ${invoiceDate(invoice.issueDate)} · vervalt ${invoiceDate(invoice.dueDate)}`}}</small><span class="invoice-statuses"><AdminStatusChip v-if="invoice.status==='finalized'" kind="payment" :status="invoice.paymentStatus" :provider="invoice.paymentProvider" /><AdminStatusChip v-else kind="invoice" :status="invoice.status" /><small class="stripe-state" :data-state="invoice.stripeStatus||invoice.paymentStatus">{{stripeLabel(invoice)}}</small></span></span>
     <strong class="invoice-total">{{money(invoice.totalCents,invoice.currency)}}</strong><Icon name="lucide:chevron-right" class="chev" aria-hidden="true" />
   </NuxtLink>
-  <button v-if="canEdit" type="button" :class="data.invoices.length?'outline wide-button':'primary wide-button'" @click="createInvoice">Factuur aanmaken</button>
+  <button v-if="canEdit&&!settledExternally" type="button" :class="data.invoices.length?'outline wide-button':'primary wide-button'" @click="createInvoice">Factuur aanmaken</button>
+  <button v-if="canSettleExternally" type="button" class="outline wide-button" :disabled="settling" @click="setSettledExternally(!settledExternally)">{{settledExternally?'Afgerekend ongedaan maken':'Buiten NightLight afgerekend'}}</button>
 </section>
 
 <AdminGigExpenses :gig-id="id" :expenses="data.expenses" :invoices="data.invoices" :km-rate-cents="data.kmRateCents" :can-edit="canEdit" @changed="refresh" />

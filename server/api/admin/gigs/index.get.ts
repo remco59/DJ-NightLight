@@ -73,6 +73,7 @@ export default defineEventHandler(async (event) => {
       createdAt: gigs.createdAt,
       lastContactedAt: gigs.lastContactedAt,
       followUpAt: gigs.followUpAt,
+      settledExternallyAt: gigs.settledExternallyAt,
       clientFirstName: clients.firstName,
       clientLastName: clients.lastName,
       clientCompanyName: clients.companyName,
@@ -102,6 +103,7 @@ export default defineEventHandler(async (event) => {
       const input: GigBillingInput = {
         gigStatus: row.status,
         gigPassed: Boolean(row.startsAt && row.startsAt < now),
+        settledExternally: Boolean(row.settledExternallyAt),
         quotes: quoteRows.filter(quote => quote.gigId === row.id),
         invoices: invoiceRows.filter(invoice => invoice.gigId === row.id),
       }
@@ -121,7 +123,7 @@ export default defineEventHandler(async (event) => {
   const eventTypes = [...new Set(rows.map(row => row.eventType).filter((value): value is string => Boolean(value)))].sort()
 
   return {
-    gigs: rows.map(row => ({ ...row, billing: billing.get(row.id) ?? null })),
+    gigs: rows.map(({ settledExternallyAt: _settledExternallyAt, ...row }) => ({ ...row, billing: billing.get(row.id) ?? null })),
     options: {
       clients: clientOptions,
       venues: venueOptions,

@@ -15,6 +15,7 @@ export default defineEventHandler(async (event) => {
   const [row] = await db.select({ gig: gigs, displayTitle: gigTitleSql() }).from(gigs).where(eq(gigs.id, gigId)).limit(1)
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Gig niet gevonden' })
   const { gig, displayTitle } = row
+  if (gig.settledExternallyAt) throw createError({ statusCode: 409, statusMessage: 'Deze gig is al buiten NightLight afgerekend. Maak dat eerst ongedaan om een factuur te maken.' })
   if (!gig.clientId) throw createError({ statusCode: 422, statusMessage: 'Koppel eerst een klant voordat je een factuur maakt' })
   const [settings] = await db.select().from(businessSettings).where(eq(businessSettings.key, 'default')).limit(1)
   if (!settings) throw createError({ statusCode: 500, statusMessage: 'Bedrijfsinstellingen zijn nog niet ingesteld' })

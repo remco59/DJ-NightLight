@@ -111,6 +111,8 @@ export const gigs = pgTable('gigs', {
   source: varchar('source', { length: 160 }),
   lastContactedAt: timestamp('last_contacted_at', { withTimezone: true }),
   followUpAt: timestamp('follow_up_at', { withTimezone: true }),
+  /** Invoiced and paid outside NightLight, so there is no invoice here. */
+  settledExternallyAt: timestamp('settled_externally_at', { withTimezone: true }),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   ...timestamps,
 }, table => [index('gigs_assigned_user_id_idx').on(table.assignedUserId)])

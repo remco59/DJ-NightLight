@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm'
-import { auditLogs, businessSettings, invoiceLineItems, invoices, quotes } from '../../../../../db/schema'
+import { auditLogs, businessSettings, gigs, invoiceLineItems, invoices, quotes } from '../../../../../db/schema'
 import { addDaysToDateOnly, invoiceIssueDate } from '../../../../../shared/dates'
 import { calculateInvoiceTotals } from '../../../../../shared/invoice'
 import { db } from '../../../../utils/db'
@@ -17,6 +17,8 @@ export default defineEventHandler(async (event) => {
   const { quote } = detail
   if (quote.status !== 'accepted') throw createError({ statusCode: 409, statusMessage: 'Alleen een geaccepteerde offerte kan een factuur worden' })
   if (quote.invoiceId) throw createError({ statusCode: 409, statusMessage: 'Voor deze offerte is al een factuur gemaakt', data: { invoiceId: quote.invoiceId } })
+  const [gig] = await db.select({ settledExternallyAt: gigs.settledExternallyAt }).from(gigs).where(eq(gigs.id, quote.gigId)).limit(1)
+  if (gig?.settledExternallyAt) throw createError({ statusCode: 409, statusMessage: 'Deze gig is al buiten NightLight afgerekend. Maak dat eerst ongedaan om een factuur te maken.' })
   const [settings] = await db.select().from(businessSettings).where(eq(businessSettings.key, 'default')).limit(1)
   if (!settings) throw createError({ statusCode: 500, statusMessage: 'Bedrijfsinstellingen zijn nog niet ingesteld' })
 

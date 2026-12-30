@@ -162,6 +162,11 @@ export function createMcpServer(api: ApiCall, options: { scope: ApiTokenScope, o
     return { gig: saved.gig }
   })
 
+  write('set_gig_settled_externally', 'Mark a booked gig as invoiced and paid outside NightLight (settled=true), or undo that (settled=false). Creates no invoice, sends no email and stays out of the VAT return. Refused when the gig has an invoice in NightLight.', {
+    id: uuid,
+    settled: z.boolean(),
+  }, async ({ id, settled }) => api('PUT', `/api/admin/gigs/${id}/external-settlement`, { body: { settled } }))
+
   // ---- Lookups ----------------------------------------------------------------------------------
   read('list_clients', 'Find clients (people or companies) to link to a gig.', {
     search: z.string().optional(),

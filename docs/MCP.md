@@ -47,6 +47,7 @@ The site origin in the metadata comes from `NUXT_PUBLIC_SITE_URL`; it must be th
 | `create_client`, `update_client`, `create_venue`, `update_venue` | write | The routes replace the whole record, so `update_*` merges into the current one first; `null`/`""` clears a field. A client's email-automation opt-outs are left unchanged. Export and anonymization (AVG) stay session-only. |
 | `list_video_projects`, `get_video_project`, `list_video_renders` | read | Browse video projects, read the timeline JSON, check export progress. |
 | `create_gig`, `update_gig` | write | `update_gig` merges into the current gig, uses the gig's version check (a concurrent edit is rejected) and does **not** email the client unless `notifyClient` is true. |
+| `set_gig_settled_externally` | write | Mark a booked gig as invoiced and paid outside NightLight, or undo it. Creates no invoice, sends no email, stays out of the VAT return; refused when the gig has an invoice. |
 | `create_video_project`, `update_video_project`, `duplicate_video_project`, `start_video_render` | write | Create/rename/replace a project's timeline (revision-checked), copy it, queue an export. |
 | `check_availability`, `list_calendar` | read | Overlapping leads/booked gigs for a time slot (`free: true` when none); all gigs in a period. |
 | `duplicate_gig` | write | Copy a gig as a new private lead. |

@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
       updatedAt: gigs.updatedAt,
       lastContactedAt: gigs.lastContactedAt,
       followUpAt: gigs.followUpAt,
+      settledExternallyAt: gigs.settledExternallyAt,
       clientFirstName: clients.firstName,
       clientLastName: clients.lastName,
       clientCompanyName: clients.companyName,
@@ -138,5 +139,6 @@ export default defineEventHandler(async (event) => {
     ? await db.select({ kmRateCents: businessSettings.kmRateCents }).from(businessSettings).where(eq(businessSettings.key, 'default')).limit(1)
     : []
 
-  return { gig, contacts, timeline, activity, invoices: invoiceRows, quotes: quoteRows, expenses: expenseRows, kmRateCents: financeSettings?.kmRateCents ?? 23, options: { clients: clientOptions, venues: venueOptions, djs: djOptions } }
+  // Finance is for owners and managers only.
+  return { gig: { ...gig, settledExternallyAt: canManage ? gig.settledExternallyAt : null }, contacts, timeline, activity, invoices: invoiceRows, quotes: quoteRows, expenses: expenseRows, kmRateCents: financeSettings?.kmRateCents ?? 23, options: { clients: clientOptions, venues: venueOptions, djs: djOptions } }
 })
