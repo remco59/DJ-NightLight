@@ -62,9 +62,13 @@ function canEdit(job: Job) {
   return !job.manual && ['pending', 'failed', 'suppressed'].includes(job.status)
 }
 
+function isAhead(job: Job) {
+  return new Date(job.runAt).getTime() > Date.now()
+}
+
 function editJob(job: Job) {
   message.value = ''
-  const scheduled = job.status === 'pending' && new Date(job.runAt).getTime() > Date.now()
+  const scheduled = job.status === 'pending' && isAhead(job)
   composer.value = {
     templateKey: job.templateKey,
     recipient: job.recipient,
@@ -74,7 +78,7 @@ function editJob(job: Job) {
     replacesJobId: job.id,
     note: scheduled
       ? `Gepland voor ${when(job)}. Als je hem nu verstuurt, wordt de geplande e-mail geannuleerd.`
-      : 'Deze automatische e-mail is niet verstuurd. Pas hem aan en verstuur hem hier alsnog.',
+      : `Deze automatische e-mail ${job.status === 'suppressed' && isAhead(job) ? 'wordt' : 'is'} niet verstuurd. Pas hem aan en verstuur hem hier alsnog.`,
     key: ++composerKey,
   }
 }
@@ -90,8 +94,8 @@ function when(job: Job) {
   return new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 function statusLabel(job: Job) {
-  if (job.status === 'pending') return new Date(job.runAt).getTime() > Date.now() ? 'Gepland' : 'In wachtrij'
-  if (job.status === 'suppressed') return 'Niet verstuurd'
+  if (job.status === 'pending') return isAhead(job) ? 'Gepland' : 'In wachtrij'
+  if (job.status === 'suppressed') return isAhead(job) ? 'Wordt niet verstuurd' : 'Niet verstuurd'
   return labelFor(emailJobStatusLabels, job.status)
 }
 

@@ -37,7 +37,7 @@ Timing anchors are event, gig start, gig end or invoice due date. Offsets are st
 
 ## Per-client automation
 
-Every client page has an **Automatische e-mails** section with a switch per template. Switched-off templates are stored on the client (`clients.email_automation_disabled`), so templates added later are sent automatically by default. The worker checks the client's choice right before delivery; a job for a switched-off template is marked `suppressed` with the reason "Automatisch versturen staat uit voor deze klant".
+Every client page has an **Automatische e-mails** section with a switch per template. Switched-off templates are stored on the client (`clients.email_automation_disabled`), so templates added later are sent automatically by default. A job for a switched-off template is marked `suppressed` with the reason "Automatisch versturen staat uit voor deze klant" (see [Suppression](#suppression)).
 
 A template that is disabled in Admin → Email stays off for every client.
 
@@ -62,3 +62,5 @@ The Stripe webhook only writes a transactional outbox event. The email worker co
 ## Suppression
 
 Admin → Email can suppress one template for one gig. The worker re-checks suppression and current business state immediately before delivery. For example, reminders are suppressed when the invoice is already paid or the portal was already submitted.
+
+The same checks run every minute on automatic mail that is scheduled for later, so the queue ("In wachtrij") only holds mail that will really go out. This works both ways: as long as the send time is still ahead, a suppressed email goes back to `pending` when its reason is gone, for example after a client switch is turned back on or a manual payment is undone.
