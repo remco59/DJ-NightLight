@@ -707,6 +707,45 @@ async function main() {
   assert.notEqual(await settledBilling(), 'settled_externally')
   await json(await request(`/api/admin/gigs/${reservationGig.id}/external-settlement`, { method: 'PUT', body: { settled: true } }), 409)
 
+  log('scheduled mail that will not go out leaves the queue, and returns when the reason is gone')
+  const queueStart = futureDate(90)
+  await json(await request('/api/public/inquiry', {
+    method: 'POST',
+    authenticated: false,
+    body: { name: 'E2E Queue Customer', company: '', email: 'e2e-queue@example.com', phone: '', eventType: 'Verjaardag', eventDate: dateOnly(queueStart), location: 'Drachten', message: marker, website: '' },
+  }), 201)
+  const queueGig = await findGig('E2E Queue Customer')
+  assert.ok(queueGig.clientId)
+  await bookGig({ id: queueGig.id, clientId: queueGig.clientId, title: `E2E Queue Gig ${marker}`, startsAt: queueStart, publicVisibility: false, internalNotes: '' })
+  const queuedMail = async (templateKey: string) => {
+    await json(await request('/api/admin/email/run', { method: 'POST' }))
+    const { jobs } = await json<{ jobs: Array<{ templateKey: string, status: string, lastError: string | null }> }>(await request(`/api/admin/gigs/${queueGig.id}/emails`))
+    const matches = jobs.filter(job => job.templateKey === templateKey)
+    assert.equal(matches.length, 1, `Expected exactly one ${templateKey} email`)
+    return { status: matches[0]!.status, reason: matches[0]!.lastError }
+  }
+  const setClientSwitches = async (emailAutomationDisabled: string[]) => json(await request(`/api/admin/clients/${queueGig.clientId}`, {
+    method: 'PUT', body: { type: 'person', firstName: 'E2E Queue Customer', email: 'e2e-queue@example.com', emailAutomationDisabled },
+  }))
+  const waiting = { status: 'pending', reason: null }
+  assert.deepEqual(await queuedMail('pre_gig_reminder'), waiting)
+  await setClientSwitches(['pre_gig_reminder'])
+  assert.deepEqual(await queuedMail('pre_gig_reminder'), { status: 'suppressed', reason: 'Automatisch versturen staat uit voor deze klant' })
+  assert.deepEqual(await queuedMail('review_request'), waiting, 'Other mail to the client stays scheduled')
+  await setClientSwitches([])
+  assert.deepEqual(await queuedMail('pre_gig_reminder'), waiting)
+
+  const queueInvoice = await json<{ invoice: { id: string } }>(await request(`/api/admin/gigs/${queueGig.id}/invoice`, { method: 'POST' }))
+  await json(await request(`/api/admin/invoices/${queueInvoice.invoice.id}/finalize`, { method: 'POST' }))
+  assert.deepEqual(await queuedMail('payment_reminder'), waiting)
+  assert.deepEqual(await queuedMail('overdue_reminder'), waiting, 'An overdue reminder waits for its day instead of being too early')
+  await json(await request(`/api/admin/invoices/${queueInvoice.invoice.id}/mark-paid`, { method: 'POST', body: { paidOn: dateOnly(new Date()), method: 'bank_transfer' } }))
+  const paid = { status: 'suppressed', reason: 'De factuur is al betaald' }
+  assert.deepEqual(await queuedMail('payment_reminder'), paid)
+  assert.deepEqual(await queuedMail('overdue_reminder'), paid)
+  await json(await request(`/api/admin/invoices/${queueInvoice.invoice.id}/mark-unpaid`, { method: 'POST' }))
+  assert.deepEqual(await queuedMail('payment_reminder'), waiting)
+
   log('critical E2E workflows passed')
 }
 

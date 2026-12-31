@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, isNull, lt, ne } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm'
 import {
   clients,
   contractSubmissions,
@@ -301,6 +301,8 @@ async function loadAttachments(attachments: EmailAttachment[]) {
   }))
 }
 
+const INVOICE_TEMPLATES = ['payment_reminder', 'overdue_reminder', 'invoice_sent', 'payment_received']
+
 async function shouldSkipCurrentState(job: typeof emailJobs.$inferSelect) {
   if (job.templateKey === 'portal_reminder' && job.gigId) {
     const [submission] = await db.select({ status: contractSubmissions.status })
@@ -318,7 +320,7 @@ async function shouldSkipCurrentState(job: typeof emailJobs.$inferSelect) {
     if (review) return 'Er is al een review geschreven'
   }
 
-  if (['payment_reminder', 'overdue_reminder', 'invoice_sent', 'payment_received'].includes(job.templateKey) && job.invoiceId) {
+  if (INVOICE_TEMPLATES.includes(job.templateKey) && job.invoiceId) {
     const [invoice] = await db.select({
       status: invoices.status,
       paymentStatus: invoices.paymentStatus,
@@ -326,9 +328,57 @@ async function shouldSkipCurrentState(job: typeof emailJobs.$inferSelect) {
     }).from(invoices).where(eq(invoices.id, job.invoiceId)).limit(1)
     if (!invoice || invoice.status === 'void') return 'De factuur hoeft niet meer betaald te worden'
     if (['payment_reminder', 'overdue_reminder'].includes(job.templateKey) && invoice.paymentStatus === 'paid') return 'De factuur is al betaald'
-    if (job.templateKey === 'overdue_reminder' && invoice.dueDate >= todayInAmsterdam()) return 'De factuur is nog niet verlopen'
+    // Judged on the day it goes out, so a reminder that is still scheduled is not "too early".
+    const sendAt = new Date(Math.max(Date.now(), new Date(job.runAt).getTime()))
+    if (job.templateKey === 'overdue_reminder' && invoice.dueDate >= todayInAmsterdam(sendAt)) return 'De factuur is nog niet verlopen'
   }
   return null
+}
+
+/** Why an automatic email must not go out, or null when it may. */
+async function automaticSkipReason(job: typeof emailJobs.$inferSelect, templateEnabled: boolean) {
+  if (!templateEnabled) return 'Het template is uitgeschakeld'
+  if (await isSuppressed(job.gigId, job.templateKey)) return 'Automatisering is uitgeschakeld voor deze gig'
+  if (await clientTurnedOffAutomation(job.gigId, job.templateKey)) return 'Automatisch versturen staat uit voor deze klant'
+  return shouldSkipCurrentState(job)
+}
+
+/**
+ * Applies the send-time checks to automatic mail that is scheduled for later, so the queue only
+ * shows mail that will really go out. It works both ways: when the reason is gone (a switch is
+ * turned back on, a payment is undone) the email is scheduled again. Its dedupe key is already
+ * taken, so it would never be queued a second time.
+ */
+export async function reconcileScheduledEmailJobs() {
+  const jobs = await db.select().from(emailJobs).where(and(
+    eq(emailJobs.manual, false),
+    inArray(emailJobs.status, ['pending', 'suppressed']),
+    gt(emailJobs.runAt, new Date()),
+  ))
+  if (!jobs.length) return 0
+
+  const enabledTemplates = await db.select({ key: emailTemplates.key }).from(emailTemplates).where(eq(emailTemplates.enabled, true))
+  const enabled = new Set(enabledTemplates.map(template => template.key))
+
+  let changed = 0
+  for (const job of jobs) {
+    // Deleting a gig or invoice clears the link on its emails, and with it everything the checks look at.
+    const skipReason = !job.gigId
+      ? 'De gig is verwijderd'
+      : INVOICE_TEMPLATES.includes(job.templateKey) && !job.invoiceId
+        ? 'De factuur is verwijderd'
+        : await automaticSkipReason(job, enabled.has(job.templateKey))
+    if (skipReason ? job.status === 'suppressed' && job.lastError === skipReason : job.status === 'pending') continue
+
+    // Only while the status is unchanged: the job may have been sent or replaced by hand meanwhile.
+    const updated = await db.update(emailJobs).set({
+      status: skipReason ? 'suppressed' : 'pending',
+      lastError: skipReason,
+      updatedAt: new Date(),
+    }).where(and(eq(emailJobs.id, job.id), eq(emailJobs.status, job.status))).returning({ id: emailJobs.id })
+    changed += updated.length
+  }
+  return changed
 }
 
 export async function processEmailJob(jobId: string) {
@@ -337,15 +387,7 @@ export async function processEmailJob(jobId: string) {
 
   const [template] = await db.select().from(emailTemplates).where(eq(emailTemplates.key, job.templateKey)).limit(1)
   // Mail composed by hand from a gig is always sent: the automation switches only govern automatic mail.
-  const skipReason = job.manual
-    ? null
-    : !template?.enabled
-      ? 'Het template is uitgeschakeld'
-      : await isSuppressed(job.gigId, job.templateKey)
-        ? 'Automatisering is uitgeschakeld voor deze gig'
-        : await clientTurnedOffAutomation(job.gigId, job.templateKey)
-          ? 'Automatisch versturen staat uit voor deze klant'
-          : await shouldSkipCurrentState(job)
+  const skipReason = job.manual ? null : await automaticSkipReason(job, Boolean(template?.enabled))
 
   if (skipReason) {
     await db.update(emailJobs).set({

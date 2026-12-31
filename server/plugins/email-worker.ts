@@ -2,6 +2,7 @@ import {
   consumeEmailOutbox,
   materializeScheduledEmailJobs,
   processDueEmailJobs,
+  reconcileScheduledEmailJobs,
   recoverStuckEmailJobs,
 } from '../utils/email-automation'
 import { queueDueLeadReminders } from '../utils/owner-notifications'
@@ -16,6 +17,7 @@ async function tick() {
     await queueDueLeadReminders()
     await consumeEmailOutbox()
     await materializeScheduledEmailJobs()
+    await reconcileScheduledEmailJobs()
     await processDueEmailJobs(10)
   } catch (error) {
     console.error(JSON.stringify({

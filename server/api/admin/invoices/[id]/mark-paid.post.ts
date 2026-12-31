@@ -9,8 +9,8 @@ import { requireUuidParam } from '../../../../utils/route-params'
 
 /**
  * Records a payment that did not go through Stripe (bank transfer, cash).
- * Marking the invoice paid also stops pending payment reminders: they are
- * skipped at send time for paid invoices.
+ * Marking the invoice paid also stops scheduled payment reminders: the email
+ * worker takes them out of the queue on its next run.
  */
 export default defineEventHandler(async (event) => {
   const user = await requireStaff(event, ['owner', 'manager'])

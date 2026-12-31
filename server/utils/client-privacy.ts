@@ -200,7 +200,11 @@ export async function anonymizeClient(clientId: string, userId: string): Promise
     let emailsScrubbed = 0
     if (mailFilters.length) {
       const filter = or(...mailFilters)!
-      await tx.update(emailJobs).set({ status: 'cancelled', updatedAt: now }).where(and(filter, inArray(emailJobs.status, ['pending', 'failed', 'processing'])))
+      // Suppressed mail that is still ahead counts too: the worker schedules it again once its reason is gone.
+      await tx.update(emailJobs).set({ status: 'cancelled', updatedAt: now }).where(and(filter, or(
+        inArray(emailJobs.status, ['pending', 'failed', 'processing']),
+        and(eq(emailJobs.status, 'suppressed'), gt(emailJobs.runAt, now)),
+      )))
       emailsScrubbed = (await tx.update(emailJobs).set({ recipient: REMOVED_RECIPIENT, variables: {}, subjectOverride: null, bodyOverride: null, attachments: [], updatedAt: now }).where(filter).returning({ id: emailJobs.id })).length
     }
 

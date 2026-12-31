@@ -4097,7 +4097,7 @@ paths:
       operationId: postAdminInvoicesByIdMarkPaid
       tags:
         - admin/invoices
-      description: "Records a payment that did not go through Stripe (bank transfer, cash). Marking the invoice paid also stops pending payment reminders: they are skipped at send time for paid invoices."
+      description: "Records a payment that did not go through Stripe (bank transfer, cash). Marking the invoice paid also stops scheduled payment reminders: the email worker takes them out of the queue on its next run."
       security:
         - staffSession: []
       x-roles:
