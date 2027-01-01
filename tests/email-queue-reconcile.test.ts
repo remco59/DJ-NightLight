@@ -14,6 +14,7 @@ function select() {
   const query = {
     from: (value: unknown) => { table = value; return query },
     innerJoin: () => query,
+    leftJoin: () => query,
     where: () => query,
     limit: () => query,
     then: (resolve: (value: unknown[]) => unknown) => resolve(rows.get(table) || []),
@@ -31,7 +32,7 @@ vi.mock('../server/utils/db', () => ({
 const { reconcileScheduledEmailJobs } = await import('../server/utils/email-automation')
 
 function job(values: Record<string, unknown>) {
-  rows.set(emailJobs, [{ id: 'job', gigId: 'gig', invoiceId: null, status: 'pending', lastError: null, manual: false, runAt: inDays(30), ...values }])
+  rows.set(emailJobs, [{ id: 'job', gigId: 'gig', invoiceId: null, dedupeKey: 'key', variables: {}, status: 'pending', lastError: null, manual: false, runAt: inDays(30), ...values }])
 }
 
 async function reconcile() {
@@ -41,11 +42,21 @@ async function reconcile() {
   return updates[0] && { status: updates[0].status, reason: updates[0].lastError }
 }
 
+function template(key: string, scheduleAnchor: string, offsetDays: number, enabled = true) {
+  return { key, enabled, scheduleAnchor, offsetMinutes: offsetDays * 24 * 60 }
+}
+
 describe('scheduled email queue', () => {
   beforeEach(() => {
     rows = new Map<unknown, unknown[]>([
-      [emailTemplates, ['pre_gig_reminder', 'payment_reminder', 'overdue_reminder'].map(key => ({ key }))],
-      // Read both for the gig's status and for its client's switches.
+      [emailTemplates, [
+        template('pre_gig_reminder', 'gig_start', -7),
+        template('review_request', 'gig_end', 2),
+        template('portal_reminder', 'gig_start', -14),
+        template('payment_reminder', 'invoice_due', -7),
+        template('overdue_reminder', 'invoice_due', 1),
+      ]],
+      // Read for the gig's status and dates and for its client's switches.
       [gigs, [{ status: 'booked', disabled: [] }]],
       [invoices, [{ status: 'finalized', paymentStatus: 'unpaid', dueDate: dateInDays(29) }]],
     ])
@@ -62,7 +73,7 @@ describe('scheduled email queue', () => {
     expect(await reconcile()).toEqual({ status: 'suppressed', reason: 'Automatisch versturen staat uit voor deze klant' })
     rows.set(gigEmailSuppressions, [{ id: 's' }])
     expect(await reconcile()).toEqual({ status: 'suppressed', reason: 'Automatisering is uitgeschakeld voor deze gig' })
-    rows.set(emailTemplates, [])
+    rows.set(emailTemplates, [template('pre_gig_reminder', 'gig_start', -7, false)])
     expect(await reconcile()).toEqual({ status: 'suppressed', reason: 'Het template is uitgeschakeld' })
   })
 
@@ -81,6 +92,45 @@ describe('scheduled email queue', () => {
   it('does not call an overdue reminder too early while it waits for its day', async () => {
     job({ templateKey: 'overdue_reminder', invoiceId: 'invoice' })
     expect(await reconcile()).toBeUndefined()
+  })
+
+  it('drops mail for the old date of a moved gig and restores it when the gig moves back', async () => {
+    const [start, end, newStart, newEnd] = [inDays(40), inDays(40.2), inDays(50), inDays(50.2)]
+    const reminderKey = `scheduled:pre_gig_reminder:gig:${start.toISOString()}`
+    const reviewKey = `scheduled:review_request:gig:${end.toISOString()}`
+    const moved = { status: 'suppressed', reason: 'De gig is verplaatst' }
+
+    rows.set(gigs, [{ status: 'booked', disabled: [], startsAt: start, endsAt: end }])
+    job({ templateKey: 'pre_gig_reminder', dedupeKey: reminderKey })
+    expect(await reconcile()).toBeUndefined()
+    job({ templateKey: 'review_request', dedupeKey: reviewKey })
+    expect(await reconcile()).toBeUndefined()
+
+    rows.set(gigs, [{ status: 'booked', disabled: [], startsAt: newStart, endsAt: newEnd }])
+    expect(await reconcile()).toEqual(moved)
+    job({ templateKey: 'pre_gig_reminder', dedupeKey: reminderKey })
+    expect(await reconcile()).toEqual(moved)
+
+    rows.set(gigs, [{ status: 'booked', disabled: [], startsAt: start, endsAt: end }])
+    job({ templateKey: 'pre_gig_reminder', dedupeKey: reminderKey, status: 'suppressed', lastError: moved.reason })
+    expect(await reconcile()).toEqual({ status: 'pending', reason: null })
+  })
+
+  it('moves the portal reminder along with the gig, unless its new moment has passed', async () => {
+    job({ templateKey: 'portal_reminder', variables: { portalUrl: 'https://example.com/client', gigDate: 'eerder' } })
+    const startsAt = inDays(50)
+    rows.set(gigs, [{ status: 'booked', disabled: [], startsAt, endsAt: null }])
+    expect(await reconcile()).toEqual({ status: 'pending', reason: null })
+    expect(updates[0]!.runAt).toEqual(new Date(startsAt.getTime() - 14 * DAY))
+    const variables = updates[0]!.variables as Record<string, string>
+    expect(variables.portalUrl).toBe('https://example.com/client')
+
+    job({ templateKey: 'portal_reminder', variables })
+    expect(await reconcile()).toBeUndefined()
+
+    rows.set(gigs, [{ status: 'booked', disabled: [], startsAt: inDays(10), endsAt: null }])
+    expect(await reconcile()).toEqual({ status: 'suppressed', reason: 'De gig is verplaatst' })
+    expect(updates[0]).not.toHaveProperty('runAt')
   })
 
   it('never revives mail of a deleted gig or invoice', async () => {

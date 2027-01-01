@@ -301,6 +301,29 @@ async function loadAttachments(attachments: EmailAttachment[]) {
   }))
 }
 
+type EmailTemplate = typeof emailTemplates.$inferSelect
+
+/** The moment a gig template's schedule counts from. */
+function gigAnchor(scheduleAnchor: string, gig: { startsAt: Date | null, endsAt: Date | null }) {
+  return scheduleAnchor === 'gig_end' ? (gig.endsAt || gig.startsAt) : gig.startsAt
+}
+
+const scheduledGigKeyPrefix = (templateKey: string, gigId: string) => `scheduled:${templateKey}:${gigId}:`
+
+/** Every moment a gig has had gets its own job, so a moved gig gets new mail for its new date. */
+function scheduledGigKey(templateKey: string, gigId: string, anchor: Date) {
+  return `${scheduledGigKeyPrefix(templateKey, gigId)}${new Date(anchor).toISOString()}`
+}
+
+/** Whether this job was scheduled for a date the gig no longer has; the new date has a job of its own. */
+async function isForEarlierGigDate(job: typeof emailJobs.$inferSelect, template: EmailTemplate) {
+  if (!job.gigId || !job.dedupeKey.startsWith(scheduledGigKeyPrefix(job.templateKey, job.gigId))) return false
+  const [gig] = await db.select({ startsAt: gigs.startsAt, endsAt: gigs.endsAt }).from(gigs).where(eq(gigs.id, job.gigId)).limit(1)
+  const anchor = gig && gigAnchor(template.scheduleAnchor, gig)
+  return !anchor || job.dedupeKey !== scheduledGigKey(job.templateKey, job.gigId, anchor)
+}
+
+const GIG_MOVED = 'De gig is verplaatst'
 const INVOICE_TEMPLATES = ['payment_reminder', 'overdue_reminder', 'invoice_sent', 'payment_received']
 
 async function shouldSkipCurrentState(job: typeof emailJobs.$inferSelect) {
@@ -336,11 +359,26 @@ async function shouldSkipCurrentState(job: typeof emailJobs.$inferSelect) {
 }
 
 /** Why an automatic email must not go out, or null when it may. */
-async function automaticSkipReason(job: typeof emailJobs.$inferSelect, templateEnabled: boolean) {
-  if (!templateEnabled) return 'Het template is uitgeschakeld'
+async function automaticSkipReason(job: typeof emailJobs.$inferSelect, template: EmailTemplate | undefined) {
+  if (!template?.enabled) return 'Het template is uitgeschakeld'
   if (await isSuppressed(job.gigId, job.templateKey)) return 'Automatisering is uitgeschakeld voor deze gig'
   if (await clientTurnedOffAutomation(job.gigId, job.templateKey)) return 'Automatisch versturen staat uit voor deze klant'
-  return shouldSkipCurrentState(job)
+  return await shouldSkipCurrentState(job) || (await isForEarlierGigDate(job, template) ? GIG_MOVED : null)
+}
+
+/**
+ * The portal reminder belongs to a portal link instead of a gig date, so there is one job that has
+ * to move along with the gig. Returns null when it is already at the right moment.
+ */
+async function movedPortalReminder(job: typeof emailJobs.$inferSelect, template: EmailTemplate | undefined) {
+  if (job.templateKey !== 'portal_reminder' || !job.gigId || !template) return null
+  const details = await loadGigEmailDetails(job.gigId)
+  // The date in the job is the one it was scheduled for. Editing the template's timing only counts for new mail.
+  if (!details?.row.startsAt || job.variables.gigDate === details.variables.gigDate) return null
+  return {
+    runAt: new Date(new Date(details.row.startsAt).getTime() + template.offsetMinutes * 60_000),
+    variables: { ...job.variables, ...details.variables },
+  }
 }
 
 /**
@@ -348,6 +386,9 @@ async function automaticSkipReason(job: typeof emailJobs.$inferSelect, templateE
  * shows mail that will really go out. It works both ways: when the reason is gone (a switch is
  * turned back on, a payment is undone) the email is scheduled again. Its dedupe key is already
  * taken, so it would never be queued a second time.
+ *
+ * It also deals with gigs that were moved: mail for the old date is suppressed (the new date gets
+ * its own) and the portal reminder moves along.
  */
 export async function reconcileScheduledEmailJobs() {
   const jobs = await db.select().from(emailJobs).where(and(
@@ -357,21 +398,25 @@ export async function reconcileScheduledEmailJobs() {
   ))
   if (!jobs.length) return 0
 
-  const enabledTemplates = await db.select({ key: emailTemplates.key }).from(emailTemplates).where(eq(emailTemplates.enabled, true))
-  const enabled = new Set(enabledTemplates.map(template => template.key))
+  const templates = new Map((await db.select().from(emailTemplates)).map(template => [template.key, template]))
 
   let changed = 0
   for (const job of jobs) {
+    const template = templates.get(job.templateKey)
+    const moved = await movedPortalReminder(job, template)
     // Deleting a gig or invoice clears the link on its emails, and with it everything the checks look at.
     const skipReason = !job.gigId
       ? 'De gig is verwijderd'
       : INVOICE_TEMPLATES.includes(job.templateKey) && !job.invoiceId
         ? 'De factuur is verwijderd'
-        : await automaticSkipReason(job, enabled.has(job.templateKey))
-    if (skipReason ? job.status === 'suppressed' && job.lastError === skipReason : job.status === 'pending') continue
+        // A portal reminder whose new moment has already passed is dropped instead of sent at once.
+        : await automaticSkipReason(job, template) || (moved && moved.runAt.getTime() <= Date.now() ? GIG_MOVED : null)
+    const reschedule = moved && !skipReason ? moved : null
+    if (!reschedule && (skipReason ? job.status === 'suppressed' && job.lastError === skipReason : job.status === 'pending')) continue
 
     // Only while the status is unchanged: the job may have been sent or replaced by hand meanwhile.
     const updated = await db.update(emailJobs).set({
+      ...reschedule,
       status: skipReason ? 'suppressed' : 'pending',
       lastError: skipReason,
       updatedAt: new Date(),
@@ -387,7 +432,7 @@ export async function processEmailJob(jobId: string) {
 
   const [template] = await db.select().from(emailTemplates).where(eq(emailTemplates.key, job.templateKey)).limit(1)
   // Mail composed by hand from a gig is always sent: the automation switches only govern automatic mail.
-  const skipReason = job.manual ? null : await automaticSkipReason(job, Boolean(template?.enabled))
+  const skipReason = job.manual ? null : await automaticSkipReason(job, template)
 
   if (skipReason) {
     await db.update(emailJobs).set({
@@ -522,7 +567,7 @@ export async function materializeScheduledEmailJobs() {
       if (template.key === 'portal_reminder') continue
       for (const row of rows) {
         if (!row.clientEmail) continue
-        const anchor = template.scheduleAnchor === 'gig_end' ? (row.endsAt || row.startsAt) : row.startsAt
+        const anchor = gigAnchor(template.scheduleAnchor, row)
         if (!anchor) continue
         const runAt = new Date(new Date(anchor).getTime() + template.offsetMinutes * 60_000)
         if (!withinSchedulingWindow(runAt)) continue
@@ -536,7 +581,7 @@ export async function materializeScheduledEmailJobs() {
             gigDate: fmt(row.startsAt),
             reviewUrl: '',
           },
-          dedupeKey: `scheduled:${template.key}:${row.gigId}:${new Date(anchor).toISOString()}`,
+          dedupeKey: scheduledGigKey(template.key, row.gigId, anchor),
           runAt,
         })
       }
