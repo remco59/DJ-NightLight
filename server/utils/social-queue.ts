@@ -74,8 +74,9 @@ export async function listSocialPosts(query: { tab?: SocialTab, start?: Date, en
     conditions.push(
       inArray(socialPosts.status, ['scheduled', 'publishing', 'published', 'failed']),
       isNotNull(moment),
-      gte(moment as SQL<Date>, query.start),
-      lt(moment as SQL<Date>, query.end),
+      // An expression has no column type, so the driver has to be told how to send these dates.
+      gte(moment, sql.param(query.start, socialPosts.scheduledAt)),
+      lt(moment, sql.param(query.end, socialPosts.scheduledAt)),
     )
   }
 

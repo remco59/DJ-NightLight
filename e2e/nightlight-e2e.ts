@@ -717,10 +717,13 @@ async function main() {
   const queueGig = await findGig('E2E Queue Customer')
   assert.ok(queueGig.clientId)
   await bookGig({ id: queueGig.id, clientId: queueGig.clientId, title: `E2E Queue Gig ${marker}`, startsAt: queueStart, publicVisibility: false, internalNotes: '' })
-  const queuedMail = async (templateKey: string) => {
+  const allQueuedMail = async (templateKey: string) => {
     await json(await request('/api/admin/email/run', { method: 'POST' }))
-    const { jobs } = await json<{ jobs: Array<{ templateKey: string, status: string, lastError: string | null }> }>(await request(`/api/admin/gigs/${queueGig.id}/emails`))
-    const matches = jobs.filter(job => job.templateKey === templateKey)
+    const { jobs } = await json<{ jobs: Array<{ templateKey: string, status: string, lastError: string | null, runAt: string }> }>(await request(`/api/admin/gigs/${queueGig.id}/emails`))
+    return jobs.filter(job => job.templateKey === templateKey)
+  }
+  const queuedMail = async (templateKey: string) => {
+    const matches = await allQueuedMail(templateKey)
     assert.equal(matches.length, 1, `Expected exactly one ${templateKey} email`)
     return { status: matches[0]!.status, reason: matches[0]!.lastError }
   }
@@ -745,6 +748,26 @@ async function main() {
   assert.deepEqual(await queuedMail('overdue_reminder'), paid)
   await json(await request(`/api/admin/invoices/${queueInvoice.invoice.id}/mark-unpaid`, { method: 'POST' }))
   assert.deepEqual(await queuedMail('payment_reminder'), waiting)
+
+  log('a moved gig only keeps mail for its new date')
+  const daysBefore = (date: Date, days: number) => new Date(date.getTime() - days * 24 * 60 * 60 * 1000).toISOString()
+  const moveQueueGig = (startsAt: Date) => bookGig({ id: queueGig.id, clientId: queueGig.clientId, title: `E2E Queue Gig ${marker}`, startsAt, publicVisibility: false, internalNotes: '' })
+  await json(await request(`/api/admin/gigs/${queueGig.id}/portal-links`, { method: 'POST', body: { expiresInDays: 30, revokeExisting: false } }))
+  const movedStart = futureDate(100)
+  for (const [startsAt, left] of [[movedStart, queueStart], [queueStart, movedStart]] as const) {
+    await moveQueueGig(startsAt)
+    const reminders = await allQueuedMail('pre_gig_reminder')
+    assert.equal(reminders.length, 2)
+    assert.deepEqual(reminders.filter(job => job.status === 'pending').map(job => job.runAt), [daysBefore(startsAt, 7)])
+    assert.deepEqual(reminders.filter(job => job.status === 'suppressed').map(job => [job.runAt, job.lastError]), [[daysBefore(left, 7), 'De gig is verplaatst']])
+    const portalReminders = await allQueuedMail('portal_reminder')
+    assert.deepEqual(portalReminders.map(job => [job.status, job.runAt]), [['pending', daysBefore(startsAt, 14)]])
+  }
+
+  log('the agenda can load social posts for a period')
+  const agendaPeriod = new URLSearchParams({ start: futureDate(-10).toISOString(), end: futureDate(30).toISOString() })
+  const agendaPosts = await json<{ posts: unknown[] }>(await request(`/api/admin/social/posts?${agendaPeriod}`))
+  assert.ok(Array.isArray(agendaPosts.posts))
 
   log('critical E2E workflows passed')
 }

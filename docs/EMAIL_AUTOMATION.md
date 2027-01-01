@@ -64,3 +64,5 @@ The Stripe webhook only writes a transactional outbox event. The email worker co
 Admin → Email can suppress one template for one gig. The worker re-checks suppression and current business state immediately before delivery. For example, reminders are suppressed when the invoice is already paid or the portal was already submitted.
 
 The same checks run every minute on automatic mail that is scheduled for later, so the queue ("In wachtrij") only holds mail that will really go out. This works both ways: as long as the send time is still ahead, a suppressed email goes back to `pending` when its reason is gone, for example after a client switch is turned back on or a manual payment is undone.
+
+When a gig is moved, mail that was scheduled for the old date is suppressed with the reason "De gig is verplaatst" and the new date gets its own. The portal reminder is tied to a portal link instead, so it moves along with the gig; if its new moment has already passed it is suppressed.
