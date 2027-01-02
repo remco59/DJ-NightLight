@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gigBillingState, type GigBillingInput } from '../shared/gig-billing'
+import { gigBillingState, isFreeGig, type GigBillingInput } from '../shared/gig-billing'
 
 const today = '2026-12-09'
 const base: GigBillingInput = { gigStatus: 'booked', gigPassed: false, quotes: [], invoices: [] }
@@ -51,6 +51,23 @@ describe('gigBillingState', () => {
     expect(gigBillingState({ ...settled, invoices: [invoice('void')] }, today)).toBe('settled_externally')
     expect(gigBillingState({ ...settled, invoices: [invoice('finalized')] }, today)).toBe('invoice_open')
     expect(gigBillingState({ ...settled, gigStatus: 'cancelled' }, today)).toBeNull()
+  })
+
+  it('never asks for an invoice when the fee is 0', () => {
+    const free = { ...base, fee: '0.00' }
+    expect(gigBillingState({ ...free, gigPassed: true }, today)).toBe('no_fee')
+    expect(gigBillingState(free, today)).toBe('no_fee')
+    expect(gigBillingState({ ...free, gigPassed: true, quotes: [quote('sent')] }, today)).toBe('no_fee')
+    expect(gigBillingState({ ...free, gigPassed: true, quotes: [quote('accepted')] }, today)).toBe('quote_accepted')
+    expect(gigBillingState({ ...free, gigPassed: true, invoices: [invoice('finalized')] }, today)).toBe('invoice_open')
+    expect(gigBillingState({ ...free, gigStatus: 'cancelled' }, today)).toBeNull()
+  })
+
+  it('still asks for an invoice when the fee is not filled in', () => {
+    expect(gigBillingState({ ...base, gigPassed: true, fee: null }, today)).toBe('to_invoice')
+    expect(gigBillingState({ ...base, gigPassed: true, fee: '0.50' }, today)).toBe('to_invoice')
+    expect(isFreeGig('')).toBe(false)
+    expect(isFreeGig('0')).toBe(true)
   })
 
   it('stays quiet for declined or cancelled gigs without an invoice', () => {

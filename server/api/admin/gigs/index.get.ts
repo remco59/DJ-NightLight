@@ -104,6 +104,7 @@ export default defineEventHandler(async (event) => {
         gigStatus: row.status,
         gigPassed: Boolean(row.startsAt && row.startsAt < now),
         settledExternally: Boolean(row.settledExternallyAt),
+        fee: row.fee,
         quotes: quoteRows.filter(quote => quote.gigId === row.id),
         invoices: invoiceRows.filter(invoice => invoice.gigId === row.id),
       }
