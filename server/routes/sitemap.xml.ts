@@ -2,6 +2,8 @@ import { and, eq } from 'drizzle-orm'
 import { landingPages } from '../../db/schema'
 import { buildSitemapXml, isIndexableSite, type SitemapEntry } from '../../shared/seo'
 import { db } from '../utils/db'
+import { PRESS_KIT_ZIP } from '../../shared/press-kit'
+import { statPressFile } from '../utils/press-kit'
 
 type PublicContent = { content?: { gallery?: Array<{ url?: string }>, showreelUrl?: string | null } }
 
@@ -13,6 +15,7 @@ export default defineEventHandler(async (event) => {
 
   const site = await $fetch<PublicContent>('/api/public/content').catch(() => null)
   const hasMedia = Boolean(site?.content?.gallery?.some(image => image.url) || site?.content?.showreelUrl)
+  const hasPressKit = Boolean(await statPressFile(String(useRuntimeConfig().storageUploads), PRESS_KIT_ZIP.name))
   const pages = await db
     .select({ slug: landingPages.slug, updatedAt: landingPages.updatedAt })
     .from(landingPages)
@@ -24,6 +27,7 @@ export default defineEventHandler(async (event) => {
     ...(hasMedia ? [{ path: '/media' }] : []),
     { path: '/agenda' },
     { path: '/boeken' },
+    ...(hasPressKit ? [{ path: '/pers' }] : []),
     ...pages.map(page => ({ path: `/diensten/${page.slug}`, lastModified: page.updatedAt })),
   ]
   return buildSitemapXml(siteUrl, entries)

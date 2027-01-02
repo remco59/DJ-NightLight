@@ -8920,7 +8920,6 @@ paths:
       operationId: getMediaById
       tags:
         - media
-      description: Parses a single `bytes=start-end` range; null when absent or unsatisfiable.
       security: []
       parameters:
         - name: id
@@ -9091,6 +9090,40 @@ paths:
             application/json:
               schema:
                 type: object
+  /api/public/press:
+    get:
+      operationId: getPublicPress
+      tags:
+        - public
+      security: []
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/public/press/{file}:
+    get:
+      operationId: getPublicPressByFile
+      tags:
+        - public
+      security: []
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Gelukt
+          content:
+            application/json:
+              schema:
+                type: object
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/public/recent-gigs:
     get:
       operationId: getPublicRecentGigs

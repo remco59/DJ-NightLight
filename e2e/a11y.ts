@@ -131,7 +131,9 @@ const findings: Finding[] = []
 let checked = 0
 
 // --- public website ----------------------------------------------------------------------
-const publicPaths = [...staticPages, ...await publishedLandingPages()]
+// The press page answers 404 until the kit files are on the server, so it is only checked when they are.
+const hasPressKit = (await fetch(`${baseUrl}/pers`)).ok
+const publicPaths = [...staticPages, ...(hasPressKit ? ['/pers'] : []), ...await publishedLandingPages()]
 
 for (const [viewportName, viewport] of Object.entries(viewports)) {
   const context = await browser.newContext({ viewport })
