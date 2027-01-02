@@ -1,24 +1,12 @@
-import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { eq } from 'drizzle-orm'
 import { mediaAssets } from '../../../db/schema'
 import { db } from '../../utils/db'
+import { streamFile } from '../../utils/file-stream'
 import { assetFilePath, getMediaStorage, readAssetFile } from '../../utils/media-storage'
 import { isLibraryKey } from '../../../shared/media-library-browse'
 import { canResizeImage, getImageVariant, isResponsiveWidth } from '../../utils/media-variants'
 import { requireUuidParam } from '../../utils/route-params'
-
-/** Parses a single `bytes=start-end` range; null when absent or unsatisfiable. */
-function parseRange(header: string | undefined, size: number) {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() || '')
-  if (!match || (!match[1] && !match[2])) return null
-  let start = match[1] ? Number(match[1]) : size - Number(match[2])
-  let end = match[1] && match[2] ? Number(match[2]) : size - 1
-  start = Math.max(0, start)
-  end = Math.min(size - 1, end)
-  if (start > end || start >= size) return null
-  return { start, end }
-}
 
 export default defineEventHandler(async (event) => {
   const id = requireUuidParam(event, 'id')
@@ -62,23 +50,7 @@ export default defineEventHandler(async (event) => {
     } catch {
       throw createError({ statusCode: 404, statusMessage: 'Het opgeslagen mediabestand ontbreekt' })
     }
-    setHeader(event, 'content-type', asset.mimeType)
-    setHeader(event, 'accept-ranges', 'bytes')
-    setHeader(event, 'cache-control', cacheControl)
-    const rangeHeader = getRequestHeader(event, 'range')
-    const range = parseRange(rangeHeader, size)
-    if (rangeHeader && !range) {
-      setHeader(event, 'content-range', `bytes */${size}`)
-      throw createError({ statusCode: 416, statusMessage: 'Het gevraagde bereik is niet beschikbaar' })
-    }
-    if (range) {
-      event.node.res.statusCode = 206
-      setHeader(event, 'content-range', `bytes ${range.start}-${range.end}/${size}`)
-      setHeader(event, 'content-length', range.end - range.start + 1)
-      return sendStream(event, createReadStream(path, range))
-    }
-    setHeader(event, 'content-length', size)
-    return sendStream(event, createReadStream(path))
+    return streamFile(event, { path, size, type: asset.mimeType, cacheControl })
   }
 
   try {

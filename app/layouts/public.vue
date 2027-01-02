@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { PRESS_KIT_ZIP } from '~~/shared/press-kit'
 import { absoluteUrl } from '~~/shared/seo'
 // Requested together: the page below only starts rendering once the layout is done.
-const [{ data }, { data: landingNavigation }] = await Promise.all([
+const [{ data }, { data: landingNavigation }, { data: press }] = await Promise.all([
   useSiteContent(),
   useFetch<{ pages: Array<{ slug: string, label: string }> }>('/api/public/landing-pages/navigation', {
     key: 'landing-navigation',
   }),
+  usePressFiles(),
 ])
 const route = useRoute()
 
@@ -30,6 +32,8 @@ const menuOpen = ref(false)
 // mobile menu and the footer, but only the first two sit in the desktop bar.
 const HEADER_LANDING_PAGES = 2
 const hasMedia = computed(() => Boolean(data.value?.content.gallery.some(image => image.url) || data.value?.content.showreelUrl))
+// The press page only exists once the kit is on the server.
+const hasPressKit = computed(() => Boolean(press.value?.files.some(file => file.name === PRESS_KIT_ZIP.name)))
 const baseNav = computed(() => [
   { label: data.value?.content.publicCopy.navigation.home || 'Home', to: '/' },
   { label: data.value?.content.publicCopy.navigation.about || 'Over', to: '/about' },
@@ -133,6 +137,7 @@ onBeforeUnmount(() => {
           <a v-if="data?.content.instagramUrl" :href="data.content.instagramUrl" target="_blank" rel="noreferrer"><Icon name="lucide:instagram" aria-hidden="true" />{{ data.content.publicCopy.footer.instagram }}</a>
           <a v-if="data?.content.spotifyUrl" :href="data.content.spotifyUrl" target="_blank" rel="noreferrer"><Icon name="lucide:audio-lines" aria-hidden="true" />{{ data.content.publicCopy.footer.spotify }}</a>
           <a v-if="data?.content.contactEmail" :href="`mailto:${data.content.contactEmail}`"><Icon name="lucide:mail" aria-hidden="true" />{{ data.content.publicCopy.footer.email }}</a>
+          <NuxtLink v-if="hasPressKit" to="/pers"><Icon name="lucide:newspaper" aria-hidden="true" />Pers</NuxtLink>
           <NuxtLink to="/voorwaarden"><Icon name="lucide:scroll-text" aria-hidden="true" />Voorwaarden</NuxtLink>
         </div>
       </div>

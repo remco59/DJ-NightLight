@@ -68,6 +68,14 @@ Remove the reference first, then delete the asset.
 
 `/api/admin/media/download?ids=…` streams up to 200 originals (1 GB total) as an uncompressed ZIP.
 
+## Press kit (`/pers`)
+
+The public press page reads its files from `uploads/perskit/` (production: `/mnt/user/appdata/djnightlight/uploads/perskit/`). They are not in Git and not in the media library. `shared/press-kit.ts` lists the exact file names; anything else in the folder is never served.
+
+- Without `DJ-NightLight_Perskit.zip` the page answers 404 and the footer link and sitemap entry stay hidden. Any other missing file only hides its own item.
+- To update a file, replace it under the same name. The page links with the modification time, so browsers and Cloudflare fetch the new version. No deploy needed.
+- The folder is part of uploads, so the normal backup includes it. That adds the size of the kit to every backup.
+
 ## Server media folder (linked, not copied)
 
 Existing clips and photos on the server can be linked into the library without uploading or copying them. In the upload drawer / media picker the **Servermap** tab browses the folder; chosen files become assets with source `library` and the storage key `library:<relative path>`.
